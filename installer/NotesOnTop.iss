@@ -71,7 +71,9 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  QuitRunningApp(ExpandConstant('{app}\{#AppExe}'));
+  // usa o exe novo (extraído em {tmp}) para fechar o app, esteja ele rodando de onde for
+  ExtractTemporaryFile('{#AppExe}');
+  QuitRunningApp(ExpandConstant('{tmp}\{#AppExe}'));
   Result := '';
 end;
 
