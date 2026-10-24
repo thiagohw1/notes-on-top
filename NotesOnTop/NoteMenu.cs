@@ -80,6 +80,7 @@ static class NoteMenu
             items.Add(Item("Nova nota", () => App.Instance.NewNote(), "", "Ctrl+N"));
         }
         items.Add(Item("Configurações da nota…", () => Later(note, note.OpenSettings), ""));
+        if (!hasSelection) items.Add(Item("Fechar nota", () => Later(note, note.CloseNote), "", "Ctrl+W"));
     }
 
     static void AddListItems(ItemCollection items, NoteEditor ed)

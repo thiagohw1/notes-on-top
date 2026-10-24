@@ -14,9 +14,11 @@ public partial class App : Application
     Mutex? _mutex;
     EventWaitHandle? _signal;
     TrayIcon? _tray;
+    GlobalHotkey? _hotkey;
     readonly List<NoteWindow> _notes = new();
 
     public static App Instance => (App)Current;
+    public IEnumerable<NoteWindow> ClosedNotes => _notes.Where(n => n.Data.Closed);
     public AppSettings Settings { get; private set; } = new();
     public bool IsQuitting { get; private set; }
 
@@ -51,6 +53,9 @@ public partial class App : Application
         }) { IsBackground = true }.Start();
 
         _tray = new TrayIcon(this);
+        _hotkey = new GlobalHotkey(() => NewNote());
+        if (!_hotkey.Register(Settings.NewNoteHotkey))
+            _tray.ShowTip($"O atalho {Settings.NewNoteHotkey} já é usado por outro programa. Escolha outro no menu da bandeja.");
 
         var saved = Storage.LoadNotes();
         foreach (var data in saved) OpenNote(data);
@@ -92,8 +97,21 @@ public partial class App : Application
     {
         var note = new NoteWindow(data);
         _notes.Add(note);
-        note.Show();
+        if (!data.Closed) note.Show();
         return note;
+    }
+
+    /// <summary>Troca o atalho global. Retorna false se a combinação já estiver em uso.</summary>
+    public bool SetNewNoteHotkey(string gesture)
+    {
+        if (_hotkey == null || !_hotkey.Register(gesture))
+        {
+            _hotkey?.Register(Settings.NewNoteHotkey);
+            return false;
+        }
+        Settings.NewNoteHotkey = gesture;
+        SaveSettings();
+        return true;
     }
 
     /// <summary>Centro da tela, em cascata para não empilhar notas exatamente no mesmo lugar.</summary>
@@ -118,13 +136,19 @@ public partial class App : Application
         Storage.DeleteNote(note.Data.Id);
     }
 
+    /// <summary>Traz para a frente as notas abertas (as fechadas ficam em "Notas fechadas").</summary>
     public void ShowAll()
     {
-        foreach (var n in _notes)
+        foreach (var n in _notes.Where(n => !n.Data.Closed))
         {
             n.Show();
             n.Activate();
         }
+    }
+
+    public void ReopenAll()
+    {
+        foreach (var n in ClosedNotes.ToList()) n.Reopen();
     }
 
     public void HideAll()
@@ -143,6 +167,8 @@ public partial class App : Application
     {
         IsQuitting = true;
         SaveAll();
+        _hotkey?.Dispose();
+        _hotkey = null;
         _tray?.Dispose();
         _tray = null;
         Shutdown();

@@ -10,6 +10,8 @@ public sealed class NoteData
     public double Width { get; set; } = 280;
     public double Height { get; set; } = 260;
     public bool Topmost { get; set; }
+    /// <summary>Nota fechada pelo usuário: continua salva, mas só volta pelo menu da bandeja.</summary>
+    public bool Closed { get; set; }
     public string Theme { get; set; } = "Amarelo";
     /// <summary>Cor de fundo personalizada (#RRGGBB). Quando definida, substitui o tema.</summary>
     public string? CustomBackground { get; set; }
@@ -29,4 +31,6 @@ public sealed class AppSettings
     public bool DefaultTopmost { get; set; }
     public double DefaultWidth { get; set; } = 280;
     public double DefaultHeight { get; set; } = 260;
+    /// <summary>Atalho global para criar nota (ex.: "Ctrl+Alt+N"); vazio desativa.</summary>
+    public string NewNoteHotkey { get; set; } = "Ctrl+Alt+N";
 }

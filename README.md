@@ -4,8 +4,11 @@ Notas adesivas nativas para Windows (C# / WPF / .NET 10). Fica na bandeja do sis
 
 ## Uso
 
-- **Bandeja:** botão direito → `+ Nova nota`, mostrar/ocultar todas, padrões para novas notas, iniciar com o Windows, sair.
-  Clique simples mostra as notas; duplo clique cria uma nota.
+- **Nova nota de qualquer lugar:** `Ctrl+Alt+N` (atalho global; troque ou desative em *Atalho para nova nota* na bandeja).
+- **Bandeja:** botão direito → `+ Nova nota`, mostrar/ocultar notas, notas fechadas, padrões, atalho, iniciar com o Windows, sair.
+  Clique simples traz as notas abertas para a frente; duplo clique cria uma nota.
+- **Fechar nota:** `×` no topo, `Ctrl+W` ou `Alt+F4`. A nota continua salva e volta por *Notas fechadas* na bandeja
+  (nota vazia é descartada). Para apagar de vez: engrenagem → *Excluir nota*.
 - **Mover:** arraste pela faixa do topo da nota. **Redimensionar:** pelas bordas.
 - **Faixa superior** (aparece ao passar o mouse): `+` nova nota, alfinete (sempre visível, `Ctrl+T`) e engrenagem.
 - **Engrenagem:** cor da nota, fonte, tamanho do texto, sempre visível, definir como padrão e excluir nota.

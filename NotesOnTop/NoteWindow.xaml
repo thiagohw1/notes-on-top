@@ -53,6 +53,8 @@
                             ToolTip="Sempre visível (Ctrl+T)" Click="PinButton_Click" />
                     <Button x:Name="SettingsButton" Style="{StaticResource BarButton}" Content="&#xE713;"
                             ToolTip="Configurações da nota" Click="SettingsButton_Click" />
+                    <Button x:Name="CloseButton" Style="{StaticResource BarButton}" Content="&#xE711;"
+                            ToolTip="Fechar nota (Ctrl+W) — reabra em Notas fechadas, na bandeja" Click="CloseButton_Click" />
                 </StackPanel>
             </Grid>
         </Border>

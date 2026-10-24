@@ -159,7 +159,7 @@ public partial class NoteWindow : Window
         Editor.Document.Foreground = _themeForeground;
         Editor.CaretBrush = _themeForeground;
         Placeholder.Foreground = _themeForeground;
-        NewButton.Foreground = PinButton.Foreground = SettingsButton.Foreground = _themeForeground;
+        NewButton.Foreground = PinButton.Foreground = SettingsButton.Foreground = CloseButton.Foreground = _themeForeground;
         Grip.Background = Frozen(ColorUtil.Mix(bg, accent, 0.3));
         _barHoverBrush = Frozen(ColorUtil.Mix(bg, accent, 0.04));
         _borderColor = ColorUtil.Mix(bg, accent, 0.18);
@@ -194,7 +194,7 @@ public partial class NoteWindow : Window
         bool showIcons = _windowHover || SettingsPopup.IsOpen;
         DragBar.Background = _barHover ? _barHoverBrush : Brushes.Transparent;
         Grip.Opacity = _barHover ? 1 : 0;
-        NewButton.Opacity = SettingsButton.Opacity = showIcons ? 0.7 : 0;
+        NewButton.Opacity = SettingsButton.Opacity = CloseButton.Opacity = showIcons ? 0.7 : 0;
         PinButton.Content = Topmost ? PinnedGlyph : PinGlyph;
         PinButton.Opacity = Topmost || showIcons ? 0.7 : 0;
     }
@@ -415,15 +415,53 @@ public partial class NoteWindow : Window
         Close();
     }
 
+    /// <summary>
+    /// Fecha a nota: ela continua salva e volta por "Notas fechadas" na bandeja.
+    /// Nota vazia é simplesmente excluída.
+    /// </summary>
+    public void CloseNote()
+    {
+        if (_deleted) return;
+        SettingsPopup.IsOpen = false;
+        if (IsEmpty)
+        {
+            App.Instance.DeleteNote(this);
+            return;
+        }
+        Data.Closed = true;
+        SaveNow();
+        Hide();
+    }
+
+    public void Reopen()
+    {
+        Data.Closed = false;
+        Show();
+        FocusEditor();
+        SaveNow();
+    }
+
+    /// <summary>Primeira linha com texto, para listar a nota na bandeja.</summary>
+    public string DisplayTitle
+    {
+        get
+        {
+            var text = new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd).Text;
+            foreach (var line in text.Split('\n'))
+            {
+                var t = line.Trim().TrimStart(NoteEditor.Unchecked, NoteEditor.Checked).Trim();
+                if (t.Length > 0) return t.Length > 40 ? t[..40] + "…" : t;
+            }
+            return "(nota sem título)";
+        }
+    }
+
     void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (!_deleted && !App.Instance.IsQuitting)
-        {
-            // Alt+F4 apenas oculta; "Mostrar todas as notas" traz de volta.
-            e.Cancel = true;
-            SaveNow();
-            Hide();
-        }
+        if (_deleted || App.Instance.IsQuitting) return;
+        // Alt+F4 = fechar nota (não encerra o app); feito fora do evento para poder excluir a janela
+        e.Cancel = true;
+        Dispatcher.BeginInvoke(CloseNote);
     }
 
     void EnsureOnScreen()
@@ -443,6 +481,7 @@ public partial class NoteWindow : Window
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         if (e.Key == Key.N) { App.Instance.NewNote(); e.Handled = true; }
         else if (e.Key == Key.T) { ToggleTopmost(); e.Handled = true; }
+        else if (e.Key == Key.W) { CloseNote(); e.Handled = true; }
     }
 
     void Window_MouseEnter(object sender, MouseEventArgs e) { _windowHover = true; UpdateBar(); }
@@ -468,4 +507,5 @@ public partial class NoteWindow : Window
 
     void NewButton_Click(object sender, RoutedEventArgs e) => App.Instance.NewNote();
     void PinButton_Click(object sender, RoutedEventArgs e) => ToggleTopmost();
+    void CloseButton_Click(object sender, RoutedEventArgs e) => CloseNote();
 }

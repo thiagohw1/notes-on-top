@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
 using MColor = System.Windows.Media.Color;
 using SD = System.Drawing;
@@ -39,16 +40,42 @@ sealed class TrayIcon : IDisposable
         return new SD.Icon(stream, WF.SystemInformation.SmallIconSize);
     }
 
+    static readonly (string Gesture, string Label)[] HotkeyOptions =
+    {
+        ("Ctrl+Alt+N", "Ctrl+Alt+N (recomendado)"),
+        ("Ctrl+Alt+Shift+N", "Ctrl+Alt+Shift+N"),
+        ("Win+Shift+N", "Win+Shift+N"),
+        ("", "Desativado"),
+    };
+
     void Build()
     {
         var s = _app.Settings;
+        _icon.Text = string.IsNullOrEmpty(s.NewNoteHotkey) ? "Notes on Top" : $"Notes on Top — {s.NewNoteHotkey} cria uma nota";
         _menu.Items.Clear();
 
-        var newNote = new WF.ToolStripMenuItem("+ Nova nota", null, (_, _) => _app.NewNote());
+        var newNote = new WF.ToolStripMenuItem("+ Nova nota", null, (_, _) => _app.NewNote())
+        {
+            ShortcutKeyDisplayString = s.NewNoteHotkey,
+        };
         newNote.Font = new SD.Font(_menu.Font, SD.FontStyle.Bold);
         _menu.Items.Add(newNote);
-        _menu.Items.Add("Mostrar todas as notas", null, (_, _) => _app.ShowAll());
-        _menu.Items.Add("Ocultar todas as notas", null, (_, _) => _app.HideAll());
+        _menu.Items.Add("Mostrar notas", null, (_, _) => _app.ShowAll());
+        _menu.Items.Add("Ocultar notas", null, (_, _) => _app.HideAll());
+
+        var closed = _app.ClosedNotes.ToList();
+        var reopen = new WF.ToolStripMenuItem($"Notas fechadas ({closed.Count})") { Enabled = closed.Count > 0 };
+        foreach (var note in closed)
+        {
+            var n = note;
+            reopen.DropDownItems.Add(n.DisplayTitle, null, (_, _) => n.Reopen());
+        }
+        if (closed.Count > 1)
+        {
+            reopen.DropDownItems.Add(new WF.ToolStripSeparator());
+            reopen.DropDownItems.Add("Reabrir todas", null, (_, _) => _app.ReopenAll());
+        }
+        _menu.Items.Add(reopen);
         _menu.Items.Add(new WF.ToolStripSeparator());
 
         var defaults = new WF.ToolStripMenuItem("Padrões para novas notas");
@@ -83,6 +110,19 @@ sealed class TrayIcon : IDisposable
         defaults.DropDownItems.Add(new WF.ToolStripMenuItem("Sempre visível", null, (_, _) => { s.DefaultTopmost = !s.DefaultTopmost; _app.SaveSettings(); })
         { Checked = s.DefaultTopmost });
         _menu.Items.Add(defaults);
+
+        var hotkey = new WF.ToolStripMenuItem("Atalho para nova nota");
+        foreach (var (gesture, label) in HotkeyOptions)
+        {
+            var g = gesture;
+            hotkey.DropDownItems.Add(new WF.ToolStripMenuItem(label, null, (_, _) =>
+            {
+                if (!_app.SetNewNoteHotkey(g))
+                    ShowTip($"{g} já é usado por outro programa. Escolha outra combinação.");
+            })
+            { Checked = s.NewNoteHotkey == g });
+        }
+        _menu.Items.Add(hotkey);
 
         _menu.Items.Add(new WF.ToolStripMenuItem("Iniciar com o Windows", null, (_, _) => StartupManager.SetEnabled(!StartupManager.IsEnabled))
         { Checked = StartupManager.IsEnabled });

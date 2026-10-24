@@ -41,6 +41,85 @@ static class Native
     }
 }
 
+/// <summary>Atalho de teclado global (funciona com o app só na bandeja), via RegisterHotKey.</summary>
+sealed class GlobalHotkey : IDisposable
+{
+    const int WM_HOTKEY = 0x0312;
+    const int HotkeyId = 0x4E4F;
+    const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_WIN = 0x8, MOD_NOREPEAT = 0x4000;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+
+    readonly HwndSource _source;
+    readonly Action _pressed;
+    bool _registered;
+
+    public GlobalHotkey(Action pressed)
+    {
+        _pressed = pressed;
+        // janela só de mensagens (HWND_MESSAGE) para receber WM_HOTKEY
+        _source = new HwndSource(new HwndSourceParameters("NotesOnTopHotkey") { ParentWindow = new IntPtr(-3) });
+        _source.AddHook(WndProc);
+    }
+
+    /// <summary>Registra o atalho. Retorna false se outro programa já usa a combinação.</summary>
+    public bool Register(string? gesture)
+    {
+        Unregister();
+        if (string.IsNullOrWhiteSpace(gesture)) return true;
+        if (!TryParse(gesture, out uint modifiers, out uint vk)) return false;
+        _registered = RegisterHotKey(_source.Handle, HotkeyId, modifiers | MOD_NOREPEAT, vk);
+        return _registered;
+    }
+
+    static bool TryParse(string gesture, out uint modifiers, out uint vk)
+    {
+        modifiers = 0;
+        vk = 0;
+        foreach (var part in gesture.Split('+'))
+        {
+            switch (part.Trim().ToLowerInvariant())
+            {
+                case "ctrl": modifiers |= MOD_CONTROL; break;
+                case "alt": modifiers |= MOD_ALT; break;
+                case "shift": modifiers |= MOD_SHIFT; break;
+                case "win": modifiers |= MOD_WIN; break;
+                default:
+                    if (Enum.TryParse<System.Windows.Input.Key>(part.Trim(), true, out var key))
+                        vk = (uint)System.Windows.Input.KeyInterop.VirtualKeyFromKey(key);
+                    break;
+            }
+        }
+        return modifiers != 0 && vk != 0;
+    }
+
+    IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+        {
+            _pressed();
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    void Unregister()
+    {
+        if (_registered) UnregisterHotKey(_source.Handle, HotkeyId);
+        _registered = false;
+    }
+
+    public void Dispose()
+    {
+        Unregister();
+        _source.Dispose();
+    }
+}
+
 /// <summary>Permite usar uma janela WPF como dona de diálogos WinForms.</summary>
 sealed class Win32Owner(Window window) : WF.IWin32Window
 {
