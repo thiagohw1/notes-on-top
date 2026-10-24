@@ -25,6 +25,13 @@ static class Native
         DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref value, sizeof(int));
     }
 
+    /// <summary>true quando o Windows está no modo escuro para aplicativos.</summary>
+    public static bool IsSystemDark()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
+    }
+
     public static void SetBorderColor(Window window, Color color)
     {
         var handle = new WindowInteropHelper(window).Handle;

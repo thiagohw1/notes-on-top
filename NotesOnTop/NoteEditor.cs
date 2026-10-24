@@ -38,6 +38,7 @@ public sealed class NoteEditor
         rtb.AddHandler(UIElement.TextInputEvent, new TextCompositionEventHandler(OnTextInputAfterEditor), true);
         rtb.PreviewMouseLeftButtonDown += OnPreviewMouseLeftButtonDown;
         rtb.PreviewMouseMove += OnPreviewMouseMove;
+        rtb.PreviewMouseRightButtonDown += OnPreviewMouseRightButtonDown;
         DataObject.AddPastingHandler(rtb, OnPasting);
     }
 
@@ -147,6 +148,7 @@ public sealed class NoteEditor
     public void Cut() => ApplicationCommands.Cut.Execute(null, _rtb);
     public void Copy() => ApplicationCommands.Copy.Execute(null, _rtb);
     public void Paste() => ApplicationCommands.Paste.Execute(null, _rtb);
+    public void SelectAll() => _rtb.SelectAll();
 
     public void PastePlain()
     {
@@ -379,6 +381,18 @@ public sealed class NoteEditor
         if (CheckboxAt(e.GetPosition(_rtb)) is { } para)
         {
             ToggleCheck(para);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Clique direito sobre o texto selecionado mantém a seleção para o menu de formatação.</summary>
+    void OnPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (Sel.IsEmpty) return;
+        var pos = _rtb.GetPositionFromPoint(e.GetPosition(_rtb), true);
+        if (pos != null && pos.CompareTo(Sel.Start) >= 0 && pos.CompareTo(Sel.End) <= 0)
+        {
+            _rtb.Focus();
             e.Handled = true;
         }
     }

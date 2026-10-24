@@ -6,9 +6,11 @@
         ResizeMode="CanResize"
         ShowInTaskbar="False"
         WindowStartupLocation="Manual"
-        MinWidth="150" MinHeight="90"
+        MinWidth="170" MinHeight="100"
         Background="#FFF5A5"
-        UseLayoutRounding="True">
+        UseLayoutRounding="True"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave">
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0"
@@ -18,16 +20,23 @@
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
+    <Window.Resources>
+        <Style x:Key="SectionLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.75" />
+        </Style>
+    </Window.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="18" />
+            <RowDefinition Height="26" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Faixa invisível no topo: arrastar move a nota -->
+        <!-- Faixa superior: arrastar move a nota; ícones aparecem ao passar o mouse -->
         <Border x:Name="DragBar"
                 Background="Transparent"
-                Cursor="SizeAll"
                 MouseLeftButtonDown="DragBar_MouseLeftButtonDown"
                 MouseRightButtonUp="DragBar_MouseRightButtonUp"
                 MouseEnter="DragBar_MouseEnter"
@@ -35,16 +44,21 @@
             <Grid>
                 <Border x:Name="Grip" Width="30" Height="4" CornerRadius="2" Opacity="0"
                         HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,3,0,0" />
-                <TextBlock x:Name="PinIcon"
-                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           FontSize="10"
-                           HorizontalAlignment="Right" VerticalAlignment="Center"
-                           Margin="0,3,8,0" Padding="2"
-                           Cursor="Hand"
-                           ToolTip="Sempre visível (Ctrl+T)"
-                           MouseLeftButtonDown="PinIcon_MouseLeftButtonDown" />
+                <StackPanel HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,3,0,0" Orientation="Horizontal">
+                    <Button x:Name="NewButton" Style="{StaticResource BarButton}" Content="&#xE710;"
+                            ToolTip="Nova nota (Ctrl+N)" Click="NewButton_Click" />
+                </StackPanel>
+                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,3,6,0" Orientation="Horizontal">
+                    <Button x:Name="PinButton" Style="{StaticResource BarButton}"
+                            ToolTip="Sempre visível (Ctrl+T)" Click="PinButton_Click" />
+                    <Button x:Name="SettingsButton" Style="{StaticResource BarButton}" Content="&#xE713;"
+                            ToolTip="Configurações da nota" Click="SettingsButton_Click" />
+                </StackPanel>
             </Grid>
         </Border>
+
+        <TextBlock x:Name="Placeholder" Grid.Row="1" Text="Escreva algo…"
+                   Margin="13,0,10,0" IsHitTestVisible="False" Opacity="0.4" />
 
         <RichTextBox x:Name="Editor"
                      Grid.Row="1"
@@ -77,5 +91,51 @@
             </RichTextBox.Resources>
             <FlowDocument PagePadding="0" />
         </RichTextBox>
+
+        <!-- Painel de configurações da nota -->
+        <Popup x:Name="SettingsPopup"
+               PlacementTarget="{Binding ElementName=SettingsButton}"
+               Placement="Custom"
+               StaysOpen="False"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               Opened="SettingsPopup_Opened"
+               Closed="SettingsPopup_Closed">
+            <Border x:Name="SettingsCard" Margin="12" TextElement.FontFamily="Segoe UI" TextElement.FontSize="14" Padding="16,14,16,16" CornerRadius="8"
+                    BorderThickness="1" Width="264">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="3" Direction="270" Opacity="0.25" />
+                </Border.Effect>
+                <StackPanel>
+                    <TextBlock Text="Cor da nota" Style="{StaticResource SectionLabel}" />
+                    <WrapPanel x:Name="ColorSwatches" Margin="-2,6,0,12" />
+
+                    <TextBlock Text="Fonte" Style="{StaticResource SectionLabel}" />
+                    <ComboBox x:Name="FontBox" Margin="0,6,0,12" SelectionChanged="FontBox_SelectionChanged" />
+
+                    <DockPanel>
+                        <TextBlock x:Name="SizeValue" DockPanel.Dock="Right" FontSize="12" Opacity="0.75" />
+                        <TextBlock Text="Tamanho do texto" Style="{StaticResource SectionLabel}" />
+                    </DockPanel>
+                    <Slider x:Name="SizeSlider" Minimum="9" Maximum="40" TickFrequency="1"
+                            IsSnapToTickEnabled="True" Margin="0,4,0,8" ValueChanged="SizeSlider_ValueChanged" />
+
+                    <CheckBox x:Name="TopmostBox" Content="Sempre visível (Ctrl+T)" Click="TopmostBox_Click" />
+
+                    <Separator Margin="0,12" />
+
+                    <Button HorizontalAlignment="Stretch" Click="UseAsDefaults_Click">
+                        <TextBlock x:Name="DefaultsLabel" Text="Definir como padrão" ToolTip="Novas notas usarão esta cor, fonte e tamanho" />
+                    </Button>
+                    <Button HorizontalAlignment="Stretch" Margin="0,6,0,0" Click="DeleteNote_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" Foreground="#D13438"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="Excluir nota" Foreground="#D13438" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Popup>
     </Grid>
 </Window>

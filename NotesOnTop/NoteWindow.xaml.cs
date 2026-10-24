@@ -15,13 +15,15 @@ public partial class NoteWindow : Window
 {
     const string PinGlyph = "";
     const string PinnedGlyph = "";
+    const string CheckGlyph = "";
 
     public NoteData Data { get; }
     public NoteEditor Ed { get; }
 
     readonly DispatcherTimer _saveTimer;
     readonly ContextMenu _menu = new();
-    bool _ready, _deleted, _barHover;
+    bool _ready, _deleted, _barHover, _windowHover, _syncingSettings;
+    DateTime _settingsClosedAt;
     Brush _themeForeground = Brushes.Black;
     Brush _barHoverBrush = Brushes.Transparent;
     Color _borderColor;
@@ -41,15 +43,22 @@ public partial class NoteWindow : Window
         LoadContent();
         ApplyTheme();
         ApplyNoteFont();
+        UpdatePlaceholder();
         UpdateBar();
+        BuildSettingsPanel();
 
         Ed = new NoteEditor(Editor, () => _themeForeground);
+        // o ContextMenu herda a fonte do editor; mantém o menu sempre na fonte do sistema
+        _menu.FontFamily = SystemFonts.MessageFontFamily;
+        _menu.FontSize = 14;
+        _menu.FontStyle = FontStyles.Normal;
+        _menu.FontWeight = FontWeights.Normal;
         Editor.ContextMenu = _menu;
         Editor.ContextMenuOpening += (_, _) => NoteMenu.Populate(_menu, this);
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _saveTimer.Tick += (_, _) => SaveNow();
-        Editor.TextChanged += (_, _) => MarkDirty();
+        Editor.TextChanged += (_, _) => { UpdatePlaceholder(); MarkDirty(); };
         LocationChanged += (_, _) => MarkDirty();
         SizeChanged += (_, _) => MarkDirty();
         StateChanged += (_, _) => { if (WindowState != WindowState.Normal) WindowState = WindowState.Normal; };
@@ -116,9 +125,10 @@ public partial class NoteWindow : Window
         blocks.Add(new Paragraph(new Run("Bem-vindo ao Notes on Top!") { FontWeight = FontWeights.Bold }));
         foreach (var line in new[]
         {
-            "Botão direito: formatar texto, cor da nota e sempre visível",
-            "Digite [] para criar uma checklist",
-            "Digite 1. e espaço para uma lista numerada",
+            "Selecione um texto e clique com o botão direito para formatar",
+            "Engrenagem no topo: cor, fonte e tamanho da nota",
+            "Alfinete no topo: deixar sempre visível",
+            "Digite [] para checklist, 1. para lista numerada",
             "Arraste pela faixa de cima para mover",
         })
         {
@@ -129,6 +139,12 @@ public partial class NoteWindow : Window
 
     public bool IsEmpty =>
         new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd).Text.Trim().Length == 0;
+
+    void UpdatePlaceholder()
+    {
+        bool hasBlocks = Editor.Document.Blocks.Count > 1 || Editor.Document.Blocks.FirstBlock is not Paragraph;
+        Placeholder.Visibility = !hasBlocks && IsEmpty ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     // ---------- aparência ----------
 
@@ -142,12 +158,14 @@ public partial class NoteWindow : Window
         Editor.Foreground = _themeForeground;
         Editor.Document.Foreground = _themeForeground;
         Editor.CaretBrush = _themeForeground;
-        PinIcon.Foreground = _themeForeground;
+        Placeholder.Foreground = _themeForeground;
+        NewButton.Foreground = PinButton.Foreground = SettingsButton.Foreground = _themeForeground;
         Grip.Background = Frozen(ColorUtil.Mix(bg, accent, 0.3));
-        _barHoverBrush = Frozen(ColorUtil.Mix(bg, accent, 0.05));
+        _barHoverBrush = Frozen(ColorUtil.Mix(bg, accent, 0.04));
         _borderColor = ColorUtil.Mix(bg, accent, 0.18);
         Native.SetBorderColor(this, _borderColor);
         UpdateBar();
+        UpdateSwatchSelection();
     }
 
     void ApplyNoteFont()
@@ -159,6 +177,8 @@ public partial class NoteWindow : Window
         Editor.Document.FontSize = Data.FontSize;
         Editor.Document.PagePadding = new Thickness(0);
         Editor.Document.TextAlignment = TextAlignment.Left;
+        Placeholder.FontFamily = family;
+        Placeholder.FontSize = Data.FontSize;
     }
 
     static SolidColorBrush Frozen(Color c)
@@ -168,12 +188,15 @@ public partial class NoteWindow : Window
         return brush;
     }
 
+    /// <summary>Ícones da faixa só aparecem com o mouse sobre a nota; o alfinete fica visível enquanto fixada.</summary>
     void UpdateBar()
     {
+        bool showIcons = _windowHover || SettingsPopup.IsOpen;
         DragBar.Background = _barHover ? _barHoverBrush : Brushes.Transparent;
         Grip.Opacity = _barHover ? 1 : 0;
-        PinIcon.Text = Topmost ? PinnedGlyph : PinGlyph;
-        PinIcon.Opacity = Topmost ? 0.75 : _barHover ? 0.4 : 0;
+        NewButton.Opacity = SettingsButton.Opacity = showIcons ? 0.7 : 0;
+        PinButton.Content = Topmost ? PinnedGlyph : PinGlyph;
+        PinButton.Opacity = Topmost || showIcons ? 0.7 : 0;
     }
 
     public void SetTheme(string name)
@@ -209,6 +232,7 @@ public partial class NoteWindow : Window
     {
         Topmost = !Topmost;
         Data.Topmost = Topmost;
+        TopmostBox.IsChecked = Topmost;
         UpdateBar();
         MarkDirty();
     }
@@ -223,6 +247,148 @@ public partial class NoteWindow : Window
         s.DefaultWidth = Width;
         s.DefaultHeight = Height;
         App.Instance.SaveSettings();
+    }
+
+    // ---------- painel de configurações ----------
+
+    void BuildSettingsPanel()
+    {
+        SettingsPopup.CustomPopupPlacementCallback = (popupSize, targetSize, _) => new[]
+        {
+            // borda direita do cartão alinhada à engrenagem (o cartão tem 12px de margem para a sombra)
+            new CustomPopupPlacement(new Point(targetSize.Width - popupSize.Width + 12, targetSize.Height - 8), PopupPrimaryAxis.Horizontal),
+        };
+
+        foreach (var theme in Themes.All)
+        {
+            var name = theme.Name;
+            var swatch = new Button
+            {
+                Style = (Style)FindResource("SwatchButton"),
+                Width = 30,
+                Height = 30,
+                Background = Frozen(theme.Background),
+                Foreground = Frozen(theme.Foreground),
+                FontFamily = (FontFamily)FindResource("IconFont"),
+                FontSize = 11,
+                ToolTip = name,
+                Tag = name,
+            };
+            swatch.Click += (_, _) => SetTheme(name);
+            ColorSwatches.Children.Add(swatch);
+        }
+
+        var custom = new Button
+        {
+            Style = (Style)FindResource("SwatchButton"),
+            Width = 30,
+            Height = 30,
+            Background = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new(Color.FromRgb(0xFF, 0x8A, 0x80), 0), new(Color.FromRgb(0xFF, 0xE0, 0x82), 0.35),
+                    new(Color.FromRgb(0x80, 0xD8, 0xFF), 0.7), new(Color.FromRgb(0xB3, 0x88, 0xFF), 1),
+                }, 45),
+            Foreground = Brushes.Black,
+            FontFamily = (FontFamily)FindResource("IconFont"),
+            FontSize = 11,
+            ToolTip = "Cor personalizada…",
+            Tag = "custom",
+        };
+        custom.Click += (_, _) =>
+        {
+            SettingsPopup.IsOpen = false;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (ColorPicker.TryPick(this, Themes.Resolve(Data).Background, out var c)) SetCustomBackground(c);
+            }, DispatcherPriority.Background);
+        };
+        ColorSwatches.Children.Add(custom);
+
+        foreach (var family in NoteMenu.Fonts)
+            FontBox.Items.Add(new ComboBoxItem { Content = family, FontFamily = new FontFamily(family), Tag = family });
+
+        UpdateSwatchSelection();
+    }
+
+    void UpdateSwatchSelection()
+    {
+        if (ColorSwatches == null) return;
+        foreach (var child in ColorSwatches.Children)
+        {
+            if (child is not Button b) continue;
+            bool selected = (string)b.Tag == "custom"
+                ? Data.CustomBackground != null
+                : Data.CustomBackground == null && (string)b.Tag == Data.Theme;
+            b.Content = selected ? CheckGlyph : null;
+        }
+    }
+
+    public void OpenSettings()
+    {
+        Activate();
+        SettingsPopup.IsOpen = true;
+    }
+
+    void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        // o clique que fecha o painel (StaysOpen=False) não deve reabri-lo
+        if ((DateTime.Now - _settingsClosedAt).TotalMilliseconds < 250) return;
+        SettingsPopup.IsOpen = true;
+    }
+
+    void SettingsPopup_Opened(object? sender, EventArgs e)
+    {
+        bool dark = Native.IsSystemDark();
+        SettingsCard.Background = Frozen(dark ? Color.FromRgb(0x2C, 0x2C, 0x2C) : Color.FromRgb(0xFB, 0xFB, 0xFB));
+        SettingsCard.BorderBrush = Frozen(dark ? Color.FromRgb(0x40, 0x40, 0x40) : Color.FromRgb(0xE3, 0xE3, 0xE3));
+        TextElement.SetForeground(SettingsCard, Frozen(dark ? Color.FromRgb(0xF2, 0xF2, 0xF2) : Color.FromRgb(0x1B, 0x1B, 0x1B)));
+
+        _syncingSettings = true;
+        foreach (ComboBoxItem item in FontBox.Items)
+            if ((string)item.Tag == Data.FontFamily) FontBox.SelectedItem = item;
+        SizeSlider.Value = Data.FontSize;
+        SizeValue.Text = $"{Data.FontSize:0.#}";
+        TopmostBox.IsChecked = Topmost;
+        DefaultsLabel.Text = "Definir como padrão";
+        UpdateSwatchSelection();
+        _syncingSettings = false;
+        UpdateBar();
+    }
+
+    void SettingsPopup_Closed(object? sender, EventArgs e)
+    {
+        _settingsClosedAt = DateTime.Now;
+        UpdateBar();
+    }
+
+    void FontBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && !_syncingSettings && FontBox.SelectedItem is ComboBoxItem { Tag: string family }) SetNoteFont(family);
+    }
+
+    void SizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (SizeValue == null) return;
+        SizeValue.Text = $"{e.NewValue:0.#}";
+        if (_ready && !_syncingSettings) SetNoteFontSize(e.NewValue);
+    }
+
+    void TopmostBox_Click(object sender, RoutedEventArgs e)
+    {
+        if (TopmostBox.IsChecked != Topmost) ToggleTopmost();
+    }
+
+    void UseAsDefaults_Click(object sender, RoutedEventArgs e)
+    {
+        UseAsDefaults();
+        DefaultsLabel.Text = "✓ Padrão salvo";
+    }
+
+    void DeleteNote_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPopup.IsOpen = false;
+        Dispatcher.BeginInvoke(RequestDelete, DispatcherPriority.Background);
     }
 
     // ---------- janela ----------
@@ -279,6 +445,9 @@ public partial class NoteWindow : Window
         else if (e.Key == Key.T) { ToggleTopmost(); e.Handled = true; }
     }
 
+    void Window_MouseEnter(object sender, MouseEventArgs e) { _windowHover = true; UpdateBar(); }
+    void Window_MouseLeave(object sender, MouseEventArgs e) { _windowHover = false; UpdateBar(); }
+
     void DragBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ButtonState != MouseButtonState.Pressed) return;
@@ -297,9 +466,6 @@ public partial class NoteWindow : Window
     void DragBar_MouseEnter(object sender, MouseEventArgs e) { _barHover = true; UpdateBar(); }
     void DragBar_MouseLeave(object sender, MouseEventArgs e) { _barHover = false; UpdateBar(); }
 
-    void PinIcon_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        ToggleTopmost();
-        e.Handled = true;
-    }
+    void NewButton_Click(object sender, RoutedEventArgs e) => App.Instance.NewNote();
+    void PinButton_Click(object sender, RoutedEventArgs e) => ToggleTopmost();
 }
