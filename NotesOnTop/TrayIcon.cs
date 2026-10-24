@@ -1,0 +1,110 @@
+using System;
+using System.Diagnostics;
+using System.Windows;
+using MColor = System.Windows.Media.Color;
+using SD = System.Drawing;
+using WF = System.Windows.Forms;
+
+namespace NotesOnTop;
+
+/// <summary>Ícone da bandeja. Clique: mostra as notas. Duplo clique: nova nota. Botão direito: menu.</summary>
+sealed class TrayIcon : IDisposable
+{
+    readonly App _app;
+    readonly WF.NotifyIcon _icon;
+    readonly WF.ContextMenuStrip _menu = new();
+
+    public TrayIcon(App app)
+    {
+        _app = app;
+        _icon = new WF.NotifyIcon
+        {
+            Text = "Notes on Top",
+            Icon = LoadIcon(),
+            ContextMenuStrip = _menu,
+            Visible = true,
+        };
+        _menu.Opening += (_, _) => Build();
+        Build();
+        _icon.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) _app.ShowAll(); };
+        _icon.MouseDoubleClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) _app.NewNote(); };
+    }
+
+    public void ShowTip(string text) => _icon.ShowBalloonTip(4000, "Notes on Top", text, WF.ToolTipIcon.Info);
+
+    static SD.Icon LoadIcon()
+    {
+        var resource = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+        using var stream = resource!.Stream;
+        return new SD.Icon(stream, WF.SystemInformation.SmallIconSize);
+    }
+
+    void Build()
+    {
+        var s = _app.Settings;
+        _menu.Items.Clear();
+
+        var newNote = new WF.ToolStripMenuItem("+ Nova nota", null, (_, _) => _app.NewNote());
+        newNote.Font = new SD.Font(_menu.Font, SD.FontStyle.Bold);
+        _menu.Items.Add(newNote);
+        _menu.Items.Add("Mostrar todas as notas", null, (_, _) => _app.ShowAll());
+        _menu.Items.Add("Ocultar todas as notas", null, (_, _) => _app.HideAll());
+        _menu.Items.Add(new WF.ToolStripSeparator());
+
+        var defaults = new WF.ToolStripMenuItem("Padrões para novas notas");
+
+        var color = new WF.ToolStripMenuItem("Cor");
+        foreach (var theme in Themes.All)
+        {
+            var name = theme.Name;
+            color.DropDownItems.Add(new WF.ToolStripMenuItem(name, Swatch(theme.Background), (_, _) => { s.DefaultTheme = name; _app.SaveSettings(); })
+            { Checked = s.DefaultTheme == name });
+        }
+        defaults.DropDownItems.Add(color);
+
+        var font = new WF.ToolStripMenuItem("Fonte");
+        foreach (var family in NoteMenu.Fonts)
+        {
+            var name = family;
+            font.DropDownItems.Add(new WF.ToolStripMenuItem(name, null, (_, _) => { s.DefaultFontFamily = name; _app.SaveSettings(); })
+            { Checked = s.DefaultFontFamily == name });
+        }
+        defaults.DropDownItems.Add(font);
+
+        var size = new WF.ToolStripMenuItem("Tamanho da fonte");
+        foreach (var value in NoteEditor.Sizes)
+        {
+            var v = value;
+            size.DropDownItems.Add(new WF.ToolStripMenuItem(v.ToString(), null, (_, _) => { s.DefaultFontSize = v; _app.SaveSettings(); })
+            { Checked = Math.Abs(s.DefaultFontSize - v) < 0.1 });
+        }
+        defaults.DropDownItems.Add(size);
+
+        defaults.DropDownItems.Add(new WF.ToolStripMenuItem("Sempre visível", null, (_, _) => { s.DefaultTopmost = !s.DefaultTopmost; _app.SaveSettings(); })
+        { Checked = s.DefaultTopmost });
+        _menu.Items.Add(defaults);
+
+        _menu.Items.Add(new WF.ToolStripMenuItem("Iniciar com o Windows", null, (_, _) => StartupManager.SetEnabled(!StartupManager.IsEnabled))
+        { Checked = StartupManager.IsEnabled });
+        _menu.Items.Add("Abrir pasta das notas", null, (_, _) => Process.Start("explorer.exe", Storage.Root));
+        _menu.Items.Add(new WF.ToolStripSeparator());
+        _menu.Items.Add("Sair", null, (_, _) => _app.Quit());
+    }
+
+    static SD.Image Swatch(MColor c)
+    {
+        var bmp = new SD.Bitmap(16, 16);
+        using var g = SD.Graphics.FromImage(bmp);
+        using var brush = new SD.SolidBrush(SD.Color.FromArgb(c.R, c.G, c.B));
+        g.FillRectangle(brush, 1, 1, 14, 14);
+        g.DrawRectangle(SD.Pens.Gray, 1, 1, 13, 13);
+        return bmp;
+    }
+
+    public void Dispose()
+    {
+        _icon.Visible = false;
+        _icon.Dispose();
+        _menu.Dispose();
+    }
+}

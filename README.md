@@ -1,0 +1,30 @@
+# Notes on Top (Windows)
+
+Notas adesivas nativas para Windows (C# / WPF / .NET 10). Fica na bandeja do sistema; cada nota é uma janela limpa, sem menus.
+
+## Uso
+
+- **Bandeja:** botão direito → `+ Nova nota`, mostrar/ocultar todas, padrões para novas notas, iniciar com o Windows, sair.
+  Clique simples mostra as notas; duplo clique cria uma nota.
+- **Mover:** arraste pela faixa do topo da nota. **Redimensionar:** pelas bordas.
+- **Sempre visível:** alfinete no canto superior direito, `Ctrl+T` ou menu.
+- **Formatar:** selecione o texto e clique com o botão direito (negrito, itálico, sublinhado, tachado, cor, marca-texto, fonte, tamanho).
+- **Listas:** `[]` → checklist (clique na caixa para marcar) · `1. ` → numerada · `- ` → marcadores. Enter numa linha vazia encerra a lista.
+- **Atalhos:** `Ctrl+B/I/U`, `Ctrl+Shift+X` tachado, `Ctrl+Shift+H` marca-texto, `Ctrl+Shift+>`/`<` tamanho,
+  `Ctrl+Shift+V` colar sem formatação, `Ctrl+N` nova nota.
+
+Dados em `%AppData%\NotesOnTop` (um JSON por nota; notas excluídas vão para `deleted`).
+
+## Build
+
+```bash
+dotnet build NotesOnTop.sln
+```
+
+Executável único (não exige .NET instalado):
+
+```bash
+dotnet publish NotesOnTop/NotesOnTop.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+```
+
+Ícone: `tools/make-icon.ps1` regenera `NotesOnTop/Assets/app.ico`.

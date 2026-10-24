@@ -1,0 +1,81 @@
+<Window x:Class="NotesOnTop.NoteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Nota"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="Manual"
+        MinWidth="150" MinHeight="90"
+        Background="#FFF5A5"
+        UseLayoutRounding="True">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="18" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Faixa invisível no topo: arrastar move a nota -->
+        <Border x:Name="DragBar"
+                Background="Transparent"
+                Cursor="SizeAll"
+                MouseLeftButtonDown="DragBar_MouseLeftButtonDown"
+                MouseRightButtonUp="DragBar_MouseRightButtonUp"
+                MouseEnter="DragBar_MouseEnter"
+                MouseLeave="DragBar_MouseLeave">
+            <Grid>
+                <Border x:Name="Grip" Width="30" Height="4" CornerRadius="2" Opacity="0"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,3,0,0" />
+                <TextBlock x:Name="PinIcon"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="10"
+                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Margin="0,3,8,0" Padding="2"
+                           Cursor="Hand"
+                           ToolTip="Sempre visível (Ctrl+T)"
+                           MouseLeftButtonDown="PinIcon_MouseLeftButtonDown" />
+            </Grid>
+        </Border>
+
+        <RichTextBox x:Name="Editor"
+                     Grid.Row="1"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Padding="10,0,10,10"
+                     AcceptsTab="True"
+                     AutoWordSelection="False"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Disabled"
+                     FocusVisualStyle="{x:Null}"
+                     FontFamily="Segoe UI"
+                     FontSize="14">
+            <RichTextBox.Template>
+                <ControlTemplate TargetType="RichTextBox">
+                    <ScrollViewer x:Name="PART_ContentHost"
+                                  Focusable="False"
+                                  Background="Transparent"
+                                  Padding="{TemplateBinding Padding}" />
+                </ControlTemplate>
+            </RichTextBox.Template>
+            <RichTextBox.Resources>
+                <Style TargetType="Paragraph">
+                    <Setter Property="Margin" Value="0" />
+                </Style>
+                <Style TargetType="List">
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="Padding" Value="24,0,0,0" />
+                </Style>
+            </RichTextBox.Resources>
+            <FlowDocument PagePadding="0" />
+        </RichTextBox>
+    </Grid>
+</Window>
