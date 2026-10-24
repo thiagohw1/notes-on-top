@@ -10,9 +10,10 @@ public partial class App : Application
 {
     const string MutexName = "NotesOnTop.SingleInstance.v1";
     const string SignalName = "NotesOnTop.NewNoteSignal.v1";
+    const string QuitSignalName = "NotesOnTop.QuitSignal.v1";
 
     Mutex? _mutex;
-    EventWaitHandle? _signal;
+    EventWaitHandle? _signal, _quitSignal;
     TrayIcon? _tray;
     GlobalHotkey? _hotkey;
     readonly List<NoteWindow> _notes = new();
@@ -24,11 +25,14 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // "--quit" (usado pelo instalador): pede para a instância em execução salvar e fechar.
+        bool quitRequest = e.Args.Any(a => a.Equals("--quit", StringComparison.OrdinalIgnoreCase));
+
         _mutex = new Mutex(true, MutexName, out bool createdNew);
-        if (!createdNew)
+        if (!createdNew || quitRequest)
         {
-            // Já existe uma instância rodando: pede para ela criar uma nova nota e sai.
-            try { EventWaitHandle.OpenExisting(SignalName).Set(); } catch { }
+            // Já existe uma instância rodando: pede para ela criar uma nova nota (ou fechar) e sai.
+            try { EventWaitHandle.OpenExisting(quitRequest ? QuitSignalName : SignalName).Set(); } catch { }
             Shutdown();
             return;
         }
@@ -47,9 +51,15 @@ public partial class App : Application
         if (firstRun) SaveSettings();
 
         _signal = new EventWaitHandle(false, EventResetMode.AutoReset, SignalName);
+        _quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitSignalName);
         new Thread(() =>
         {
-            while (_signal.WaitOne()) Dispatcher.BeginInvoke(() => NewNote());
+            var handles = new WaitHandle[] { _signal, _quitSignal };
+            while (true)
+            {
+                if (WaitHandle.WaitAny(handles) == 0) Dispatcher.BeginInvoke(() => NewNote());
+                else { Dispatcher.BeginInvoke(Quit); return; }
+            }
         }) { IsBackground = true }.Start();
 
         _tray = new TrayIcon(this);
