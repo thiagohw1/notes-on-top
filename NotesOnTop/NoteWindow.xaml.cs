@@ -69,7 +69,7 @@ public partial class NoteWindow : Window
         StateChanged += (_, _) => { if (WindowState != WindowState.Normal) WindowState = WindowState.Normal; };
         SourceInitialized += (_, _) =>
         {
-            Native.SetRoundedCorners(this);
+            Native.SetupNoteFrame(this);
             Native.SetBorderColor(this, _borderColor);
         };
         PreviewKeyDown += OnWindowKeyDown;

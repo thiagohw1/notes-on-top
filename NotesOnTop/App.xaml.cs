@@ -40,7 +40,6 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
-        ThemeMode = ThemeMode.System;
         System.Windows.Forms.Application.EnableVisualStyles();
         DispatcherUnhandledException += (_, args) =>
         {

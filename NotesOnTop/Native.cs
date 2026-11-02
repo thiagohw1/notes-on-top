@@ -18,11 +18,20 @@ static class Native
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    /// <summary>Cantos arredondados do Windows 11 (sem efeito no Windows 10).</summary>
-    public static void SetRoundedCorners(Window window)
+    const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
+    const int DWMSBT_NONE = 1;
+
+    /// <summary>
+    /// Cantos arredondados do Windows 11 e nenhum fundo Mica/acrílico: a nota pinta a própria cor.
+    /// Sem efeito no Windows 10.
+    /// </summary>
+    public static void SetupNoteFrame(Window window)
     {
-        int value = DWMWCP_ROUND;
-        DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref value, sizeof(int));
+        var handle = new WindowInteropHelper(window).Handle;
+        int corner = DWMWCP_ROUND;
+        DwmSetWindowAttribute(handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+        int backdrop = DWMSBT_NONE;
+        DwmSetWindowAttribute(handle, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
     }
 
     /// <summary>true quando o Windows está no modo escuro para aplicativos.</summary>

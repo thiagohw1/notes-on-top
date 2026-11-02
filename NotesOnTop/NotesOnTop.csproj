@@ -11,10 +11,9 @@
     <RootNamespace>NotesOnTop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>Notes on Top</Product>
-    <!-- WPF0001: ThemeMode (Fluent) ainda marcado como experimental -->
-    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

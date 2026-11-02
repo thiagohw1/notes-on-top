@@ -3,6 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+      <ResourceDictionary>
+        <!-- Estilos Fluent (menus e controles) carregados como dicionário, e não via ThemeMode:
+             o ThemeMode liga o fundo Mica em todas as janelas e as notas ficavam cinza. -->
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
+        </ResourceDictionary.MergedDictionaries>
+
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
         <!-- Item de menu que só hospeda um painel (barra de formatação, amostras de cor) -->
@@ -117,5 +124,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
+      </ResourceDictionary>
     </Application.Resources>
 </Application>
