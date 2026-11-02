@@ -17,9 +17,11 @@ public partial class App : Application
     TrayIcon? _tray;
     GlobalHotkey? _hotkey;
     readonly List<NoteWindow> _notes = new();
+    // notas fechadas ficam só como dados; a janela é criada ao reabrir
+    readonly List<NoteData> _closed = new();
 
     public static App Instance => (App)Current;
-    public IEnumerable<NoteWindow> ClosedNotes => _notes.Where(n => n.Data.Closed);
+    public IReadOnlyList<NoteData> ClosedNotes => _closed;
     public AppSettings Settings { get; private set; } = new();
     public bool IsQuitting { get; private set; }
 
@@ -68,7 +70,11 @@ public partial class App : Application
             _tray.ShowTip($"O atalho {Settings.NewNoteHotkey} já é usado por outro programa. Escolha outro no menu da bandeja.");
 
         var saved = Storage.LoadNotes();
-        foreach (var data in saved) OpenNote(data);
+        foreach (var data in saved)
+        {
+            if (data.Closed) _closed.Add(data);
+            else OpenNote(data);
+        }
 
         if (saved.Count == 0)
         {
@@ -107,8 +113,32 @@ public partial class App : Application
     {
         var note = new NoteWindow(data);
         _notes.Add(note);
-        if (!data.Closed) note.Show();
+        note.Show();
         return note;
+    }
+
+    /// <summary>Fecha a nota: salva, destrói a janela e guarda só os dados. Nota vazia é excluída.</summary>
+    public void CloseNote(NoteWindow note)
+    {
+        if (note.IsEmpty)
+        {
+            DeleteNote(note);
+            return;
+        }
+        note.Data.Closed = true;
+        note.SaveNow();
+        _notes.Remove(note);
+        note.Destroy();
+        _closed.Add(note.Data);
+    }
+
+    public void Reopen(NoteData data)
+    {
+        if (!_closed.Remove(data)) return;
+        data.Closed = false;
+        var note = OpenNote(data);
+        note.FocusEditor();
+        note.SaveNow();
     }
 
     /// <summary>Troca o atalho global. Retorna false se a combinação já estiver em uso.</summary>
@@ -142,14 +172,14 @@ public partial class App : Application
     public void DeleteNote(NoteWindow note)
     {
         _notes.Remove(note);
-        note.CloseForDelete();
+        note.Destroy();
         Storage.DeleteNote(note.Data.Id);
     }
 
     /// <summary>Traz para a frente as notas abertas (as fechadas ficam em "Notas fechadas").</summary>
     public void ShowAll()
     {
-        foreach (var n in _notes.Where(n => !n.Data.Closed))
+        foreach (var n in _notes)
         {
             n.Show();
             n.Activate();
@@ -158,7 +188,7 @@ public partial class App : Application
 
     public void ReopenAll()
     {
-        foreach (var n in ClosedNotes.ToList()) n.Reopen();
+        foreach (var data in _closed.ToList()) Reopen(data);
     }
 
     public void HideAll()

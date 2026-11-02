@@ -18,7 +18,7 @@ if ((Get-Process NotesOnTop -ErrorAction SilentlyContinue) -and (Test-Path $publ
 }
 
 dotnet publish (Join-Path $root 'NotesOnTop\NotesOnTop.csproj') -c Release -r win-x64 --self-contained `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true `
     -o (Join-Path $root 'publish')
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish falhou' }
 

@@ -183,10 +183,17 @@ public sealed class NoteEditor
 
     // ---------- checklist ----------
 
+    /// <summary>Olha só o primeiro caractere do parágrafo (usado a cada movimento do mouse).</summary>
     public static bool IsChecklist(Paragraph p)
     {
-        var t = Text(p);
-        return t.Length > 0 && (t[0] == Unchecked || t[0] == Checked);
+        for (var nav = p.ContentStart; nav != null && nav.CompareTo(p.ContentEnd) < 0;
+             nav = nav.GetNextContextPosition(LogicalDirection.Forward))
+        {
+            if (nav.GetPointerContext(LogicalDirection.Forward) != TextPointerContext.Text) continue;
+            var run = nav.GetTextInRun(LogicalDirection.Forward);
+            if (run.Length > 0) return run[0] == Unchecked || run[0] == Checked;
+        }
+        return false;
     }
 
     static string Text(Paragraph p) => new TextRange(p.ContentStart, p.ContentEnd).Text;
@@ -225,7 +232,7 @@ public sealed class NoteEditor
     {
         var pos = _rtb.GetPositionFromPoint(point, false);
         if (pos?.Paragraph is not { } para || !IsChecklist(para)) return null;
-        return new TextRange(para.ContentStart, pos).Text.Length <= 1 ? para : null;
+        return pos.CompareTo(PosAt(para, 1)) <= 0 ? para : null;
     }
 
     // ---------- eventos ----------

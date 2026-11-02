@@ -14,10 +14,15 @@ sealed class TrayIcon : IDisposable
     readonly App _app;
     readonly WF.NotifyIcon _icon;
     readonly WF.ContextMenuStrip _menu = new();
+    // criados uma vez: o menu é remontado a cada abertura e não pode recriar objetos GDI
+    readonly SD.Font _boldFont;
+    readonly SD.Image[] _themeSwatches;
 
     public TrayIcon(App app)
     {
         _app = app;
+        _boldFont = new SD.Font(_menu.Font, SD.FontStyle.Bold);
+        _themeSwatches = Themes.All.Select(t => Swatch(t.Background)).ToArray();
         _icon = new WF.NotifyIcon
         {
             Text = "Notes on Top",
@@ -52,13 +57,14 @@ sealed class TrayIcon : IDisposable
     {
         var s = _app.Settings;
         _icon.Text = string.IsNullOrEmpty(s.NewNoteHotkey) ? "Notes on Top" : $"Notes on Top — {s.NewNoteHotkey} cria uma nota";
+        foreach (var old in _menu.Items.Cast<WF.ToolStripItem>().ToList()) old.Dispose();
         _menu.Items.Clear();
 
         var newNote = new WF.ToolStripMenuItem("+ Nova nota", null, (_, _) => _app.NewNote())
         {
             ShortcutKeyDisplayString = s.NewNoteHotkey,
+            Font = _boldFont,
         };
-        newNote.Font = new SD.Font(_menu.Font, SD.FontStyle.Bold);
         _menu.Items.Add(newNote);
         _menu.Items.Add("Mostrar notas", null, (_, _) => _app.ShowAll());
         _menu.Items.Add("Ocultar notas", null, (_, _) => _app.HideAll());
@@ -68,7 +74,7 @@ sealed class TrayIcon : IDisposable
         foreach (var note in closed)
         {
             var n = note;
-            reopen.DropDownItems.Add(n.DisplayTitle, null, (_, _) => n.Reopen());
+            reopen.DropDownItems.Add(n.DisplayTitle(), null, (_, _) => _app.Reopen(n));
         }
         if (closed.Count > 1)
         {
@@ -81,10 +87,10 @@ sealed class TrayIcon : IDisposable
         var defaults = new WF.ToolStripMenuItem("Padrões para novas notas");
 
         var color = new WF.ToolStripMenuItem("Cor");
-        foreach (var theme in Themes.All)
+        for (int i = 0; i < Themes.All.Length; i++)
         {
-            var name = theme.Name;
-            color.DropDownItems.Add(new WF.ToolStripMenuItem(name, Swatch(theme.Background), (_, _) => { s.DefaultTheme = name; _app.SaveSettings(); })
+            var name = Themes.All[i].Name;
+            color.DropDownItems.Add(new WF.ToolStripMenuItem(name, _themeSwatches[i], (_, _) => { s.DefaultTheme = name; _app.SaveSettings(); })
             { Checked = s.DefaultTheme == name });
         }
         defaults.DropDownItems.Add(color);
@@ -146,5 +152,7 @@ sealed class TrayIcon : IDisposable
         _icon.Visible = false;
         _icon.Dispose();
         _menu.Dispose();
+        _boldFont.Dispose();
+        foreach (var image in _themeSwatches) image.Dispose();
     }
 }

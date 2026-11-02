@@ -69,6 +69,7 @@
                      Padding="10,0,10,10"
                      AcceptsTab="True"
                      AutoWordSelection="False"
+                     UndoLimit="200"
                      VerticalScrollBarVisibility="Auto"
                      HorizontalScrollBarVisibility="Disabled"
                      FocusVisualStyle="{x:Null}"

@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Xml.Linq;
 
 namespace NotesOnTop;
 
@@ -21,6 +23,24 @@ public sealed class NoteData
     public string Content { get; set; } = "";
     public DateTime Created { get; set; } = DateTime.Now;
     public DateTime Modified { get; set; } = DateTime.Now;
+
+    /// <summary>Primeira linha com texto, lida direto do XAML salvo (sem criar a janela da nota).</summary>
+    public string DisplayTitle()
+    {
+        try
+        {
+            var root = XDocument.Parse(Content).Root;
+            foreach (var para in root?.Descendants().Where(e => e.Name.LocalName == "Paragraph") ?? [])
+            {
+                var text = string.Concat(para.Descendants().Where(e => e.Name.LocalName == "Run")
+                        .Select(r => (string?)r.Attribute("Text") ?? r.Value))
+                    .Trim().TrimStart(NoteEditor.Unchecked, NoteEditor.Checked).Trim();
+                if (text.Length > 0) return text.Length > 40 ? text[..40] + "…" : text;
+            }
+        }
+        catch { }
+        return "(nota sem título)";
+    }
 }
 
 public sealed class AppSettings

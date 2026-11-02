@@ -28,7 +28,7 @@ dotnet build NotesOnTop.sln
 Executável único (não exige .NET instalado):
 
 ```bash
-dotnet publish NotesOnTop/NotesOnTop.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+dotnet publish NotesOnTop/NotesOnTop.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -o publish
 ```
 
 Ícone: `tools/make-icon.ps1` regenera `NotesOnTop/Assets/app.ico`.

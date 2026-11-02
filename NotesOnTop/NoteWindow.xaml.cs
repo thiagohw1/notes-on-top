@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -22,7 +23,7 @@ public partial class NoteWindow : Window
 
     readonly DispatcherTimer _saveTimer;
     readonly ContextMenu _menu = new();
-    bool _ready, _deleted, _barHover, _windowHover, _syncingSettings;
+    bool _ready, _destroyed, _barHover, _windowHover, _syncingSettings;
     DateTime _settingsClosedAt;
     Brush _themeForeground = Brushes.Black;
     Brush _barHoverBrush = Brushes.Transparent;
@@ -45,7 +46,11 @@ public partial class NoteWindow : Window
         ApplyNoteFont();
         UpdatePlaceholder();
         UpdateBar();
-        BuildSettingsPanel();
+        SettingsPopup.CustomPopupPlacementCallback = (popupSize, targetSize, _) => new[]
+        {
+            // borda direita do cartão alinhada à engrenagem (o cartão tem 12px de margem para a sombra)
+            new CustomPopupPlacement(new Point(targetSize.Width - popupSize.Width + 12, targetSize.Height - 8), PopupPrimaryAxis.Horizontal),
+        };
 
         Ed = new NoteEditor(Editor, () => _themeForeground);
         // o ContextMenu herda a fonte do editor; mantém o menu sempre na fonte do sistema
@@ -89,7 +94,7 @@ public partial class NoteWindow : Window
 
     void MarkDirty()
     {
-        if (!_ready || _deleted) return;
+        if (!_ready || _destroyed) return;
         _saveTimer.Stop();
         _saveTimer.Start();
     }
@@ -97,7 +102,7 @@ public partial class NoteWindow : Window
     public void SaveNow()
     {
         _saveTimer?.Stop();
-        if (_deleted) return;
+        if (_destroyed) return;
         try
         {
             if (WindowState == WindowState.Normal)
@@ -140,10 +145,13 @@ public partial class NoteWindow : Window
     public bool IsEmpty =>
         new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd).Text.Trim().Length == 0;
 
+    /// <summary>Roda a cada tecla: olha só a estrutura do documento, sem ler o texto todo.</summary>
     void UpdatePlaceholder()
     {
-        bool hasBlocks = Editor.Document.Blocks.Count > 1 || Editor.Document.Blocks.FirstBlock is not Paragraph;
-        Placeholder.Visibility = !hasBlocks && IsEmpty ? Visibility.Visible : Visibility.Collapsed;
+        var blocks = Editor.Document.Blocks;
+        bool empty = blocks.Count == 0
+            || (blocks.Count == 1 && blocks.FirstBlock is Paragraph p && p.Inlines.All(i => i is Run { Text.Length: 0 }));
+        Placeholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------- aparência ----------
@@ -251,13 +259,10 @@ public partial class NoteWindow : Window
 
     // ---------- painel de configurações ----------
 
-    void BuildSettingsPanel()
+    /// <summary>Monta as amostras de cor e a lista de fontes na primeira abertura do painel.</summary>
+    void EnsureSettingsPanel()
     {
-        SettingsPopup.CustomPopupPlacementCallback = (popupSize, targetSize, _) => new[]
-        {
-            // borda direita do cartão alinhada à engrenagem (o cartão tem 12px de margem para a sombra)
-            new CustomPopupPlacement(new Point(targetSize.Width - popupSize.Width + 12, targetSize.Height - 8), PopupPrimaryAxis.Horizontal),
-        };
+        if (ColorSwatches.Children.Count > 0) return;
 
         foreach (var theme in Themes.All)
         {
@@ -327,6 +332,7 @@ public partial class NoteWindow : Window
     public void OpenSettings()
     {
         Activate();
+        EnsureSettingsPanel();
         SettingsPopup.IsOpen = true;
     }
 
@@ -334,6 +340,7 @@ public partial class NoteWindow : Window
     {
         // o clique que fecha o painel (StaysOpen=False) não deve reabri-lo
         if ((DateTime.Now - _settingsClosedAt).TotalMilliseconds < 250) return;
+        EnsureSettingsPanel();
         SettingsPopup.IsOpen = true;
     }
 
@@ -408,57 +415,25 @@ public partial class NoteWindow : Window
         App.Instance.DeleteNote(this);
     }
 
-    public void CloseForDelete()
+    /// <summary>Destrói a janela de vez (nota excluída ou fechada); os dados ficam com o App.</summary>
+    public void Destroy()
     {
-        _deleted = true;
+        _destroyed = true;
         _saveTimer.Stop();
         Close();
     }
 
-    /// <summary>
-    /// Fecha a nota: ela continua salva e volta por "Notas fechadas" na bandeja.
-    /// Nota vazia é simplesmente excluída.
-    /// </summary>
+    /// <summary>Fecha a nota: ela continua salva e volta por "Notas fechadas" na bandeja.</summary>
     public void CloseNote()
     {
-        if (_deleted) return;
+        if (_destroyed) return;
         SettingsPopup.IsOpen = false;
-        if (IsEmpty)
-        {
-            App.Instance.DeleteNote(this);
-            return;
-        }
-        Data.Closed = true;
-        SaveNow();
-        Hide();
-    }
-
-    public void Reopen()
-    {
-        Data.Closed = false;
-        Show();
-        FocusEditor();
-        SaveNow();
-    }
-
-    /// <summary>Primeira linha com texto, para listar a nota na bandeja.</summary>
-    public string DisplayTitle
-    {
-        get
-        {
-            var text = new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd).Text;
-            foreach (var line in text.Split('\n'))
-            {
-                var t = line.Trim().TrimStart(NoteEditor.Unchecked, NoteEditor.Checked).Trim();
-                if (t.Length > 0) return t.Length > 40 ? t[..40] + "…" : t;
-            }
-            return "(nota sem título)";
-        }
+        App.Instance.CloseNote(this);
     }
 
     void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (_deleted || App.Instance.IsQuitting) return;
+        if (_destroyed || App.Instance.IsQuitting) return;
         // Alt+F4 = fechar nota (não encerra o app); feito fora do evento para poder excluir a janela
         e.Cancel = true;
         Dispatcher.BeginInvoke(CloseNote);
