@@ -11,7 +11,7 @@ namespace NotesOnTop;
 public partial class App : Application
 {
     const string MutexName = "NotesOnTop.SingleInstance.v1";
-    const string SignalName = "NotesOnTop.NewNoteSignal.v1";
+    const string ShowSignalName = "NotesOnTop.ShowSignal.v1";
     const string QuitSignalName = "NotesOnTop.QuitSignal.v1";
 
     Mutex? _mutex;
@@ -35,8 +35,8 @@ public partial class App : Application
         _mutex = new Mutex(true, MutexName, out bool createdNew);
         if (!createdNew || quitRequest)
         {
-            // Já existe uma instância rodando: pede para ela criar uma nova nota (ou fechar) e sai.
-            try { EventWaitHandle.OpenExisting(quitRequest ? QuitSignalName : SignalName).Set(); } catch { }
+            // Já existe uma instância rodando: pede para ela mostrar as notas (ou fechar) e sai.
+            try { EventWaitHandle.OpenExisting(quitRequest ? QuitSignalName : ShowSignalName).Set(); } catch { }
             Shutdown();
             return;
         }
@@ -57,14 +57,14 @@ public partial class App : Application
         Settings = Storage.LoadSettings();
         if (firstRun) SaveSettings();
 
-        _signal = new EventWaitHandle(false, EventResetMode.AutoReset, SignalName);
+        _signal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSignalName);
         _quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitSignalName);
         new Thread(() =>
         {
             var handles = new WaitHandle[] { _signal, _quitSignal };
             while (true)
             {
-                if (WaitHandle.WaitAny(handles) == 0) Dispatcher.BeginInvoke(() => NewNote());
+                if (WaitHandle.WaitAny(handles) == 0) Dispatcher.BeginInvoke(ShowAll);
                 else { Dispatcher.BeginInvoke(Quit); return; }
             }
         }) { IsBackground = true }.Start();
@@ -75,11 +75,15 @@ public partial class App : Application
             _tray.ShowTip($"O atalho {Settings.NewNoteHotkey} já é usado por outro programa. Escolha outro no menu da bandeja.");
 
         var saved = Storage.LoadNotes();
+        int failed = 0;
         foreach (var data in saved)
         {
-            if (data.Closed) _closed.Add(data);
-            else OpenNote(data);
+            if (data.Closed) { _closed.Add(data); continue; }
+            // uma nota com problema não pode impedir as outras de abrir
+            try { OpenNote(data); }
+            catch (Exception ex) { failed++; Log.Error($"Falha ao abrir a nota {data.Id}", ex); }
         }
+        Log.Info($"Início: {saved.Count} notas salvas, {_notes.Count} abertas, {_closed.Count} fechadas, {failed} com erro");
 
         if (saved.Count == 0)
         {
@@ -210,6 +214,7 @@ public partial class App : Application
 
     public void Quit()
     {
+        Log.Info($"Saindo: {_notes.Count} notas abertas, {_closed.Count} fechadas");
         IsQuitting = true;
         SaveAll();
         _hotkey?.Dispose();

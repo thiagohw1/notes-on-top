@@ -17,7 +17,8 @@ Notas adesivas nativas para Windows (C# / WPF / .NET 10). Fica na bandeja do sis
 - **Atalhos:** `Ctrl+B/I/U`, `Ctrl+Shift+X` tachado, `Ctrl+Shift+H` marca-texto, `Ctrl+Shift+>`/`<` tamanho,
   `Ctrl+Shift+V` colar sem formatação, `Ctrl+N` nova nota.
 
-Dados em `%AppData%\NotesOnTop` (um JSON por nota; notas excluídas vão para `deleted`).
+Dados em `%AppData%\NotesOnTop` (um JSON por nota; notas excluídas vão para `deleted`; início, saída e erros
+ficam em `app.log`). Abrir o app de novo com ele já rodando traz as notas para a frente.
 
 ## Build
 

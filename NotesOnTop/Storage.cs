@@ -81,14 +81,25 @@ static class Storage
     }
 }
 
+/// <summary>Registro em %AppData%\NotesOnTop\app.log, limitado a ~512 KB (o anterior vira app.old.log).</summary>
 static class Log
 {
-    public static void Error(string message, Exception? ex = null)
+    const long MaxBytes = 512 * 1024;
+    static string LogPath => Path.Combine(Storage.Root, "app.log");
+
+    public static void Info(string message) => Write("INFO ", message);
+
+    public static void Error(string message, Exception? ex = null) => Write("ERRO ", $"{message} {ex}");
+
+    static void Write(string level, string message)
     {
         try
         {
             Directory.CreateDirectory(Storage.Root);
-            File.AppendAllText(Path.Combine(Storage.Root, "error.log"), $"{DateTime.Now:s} {message} {ex}{Environment.NewLine}");
+            var file = new FileInfo(LogPath);
+            if (file.Exists && file.Length > MaxBytes)
+                File.Move(LogPath, Path.Combine(Storage.Root, "app.old.log"), true);
+            File.AppendAllText(LogPath, $"{DateTime.Now:s} {level}{message}{Environment.NewLine}");
         }
         catch { }
     }
