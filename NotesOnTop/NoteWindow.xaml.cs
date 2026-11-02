@@ -31,6 +31,8 @@ public partial class NoteWindow : Window
 
     public NoteWindow(NoteData data)
     {
+        var tag = $"nota {data.Id[..8]}";
+        App.Trace($"{tag}: criando janela");
         InitializeComponent();
         Data = data;
 
@@ -41,7 +43,9 @@ public partial class NoteWindow : Window
         Topmost = data.Topmost;
         EnsureOnScreen();
 
+        App.Trace($"{tag}: carregando conteúdo");
         LoadContent();
+        App.Trace($"{tag}: aplicando tema e fonte");
         ApplyTheme();
         ApplyNoteFont();
         UpdatePlaceholder();
@@ -52,6 +56,7 @@ public partial class NoteWindow : Window
             new CustomPopupPlacement(new Point(targetSize.Width - popupSize.Width + 12, targetSize.Height - 8), PopupPrimaryAxis.Horizontal),
         };
 
+        App.Trace($"{tag}: editor");
         Ed = new NoteEditor(Editor, () => _themeForeground);
         // o ContextMenu herda a fonte do editor; mantém o menu sempre na fonte do sistema
         _menu.FontFamily = SystemFonts.MessageFontFamily;
@@ -69,6 +74,7 @@ public partial class NoteWindow : Window
         StateChanged += (_, _) => { if (WindowState != WindowState.Normal) WindowState = WindowState.Normal; };
         SourceInitialized += (_, _) =>
         {
+            App.Trace($"{tag}: moldura da janela (DWM)");
             Native.SetupNoteFrame(this);
             Native.SetBorderColor(this, _borderColor);
         };

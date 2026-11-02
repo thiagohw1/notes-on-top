@@ -27,6 +27,11 @@ public partial class App : Application
     public AppSettings Settings { get; private set; } = new();
     public bool IsQuitting { get; private set; }
 
+    // Diagnóstico da inicialização: último passo executado, lido por um vigia se a abertura demorar.
+    static volatile string _startupStep = "";
+    static volatile bool _startupDone;
+    public static void Trace(string step) { if (!_startupDone) _startupStep = step; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         // "--quit" (usado pelo instalador): pede para a instância em execução salvar e fechar.
@@ -42,6 +47,17 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+        Log.Info($"Processo {Environment.ProcessId} iniciado: {Environment.ProcessPath} " +
+                 $"v{typeof(App).Assembly.GetName().Version}");
+        new Thread(() =>
+        {
+            // vigia: se a inicialização não terminar, registra onde parou
+            for (int i = 1; i <= 6 && !_startupDone; i++)
+            {
+                Thread.Sleep(10_000);
+                if (!_startupDone) Log.Error($"Inicialização ainda não terminou após {i * 10} s; último passo: {_startupStep}");
+            }
+        }) { IsBackground = true }.Start();
         // Renderização por software: com o driver de vídeo genérico do Windows (ou drivers com
         // problema) a pintura parcial por GPU deixava áreas da nota sem cor. Para janelas
         // pequenas como as notas o custo de CPU é desprezível.
@@ -69,11 +85,14 @@ public partial class App : Application
             }
         }) { IsBackground = true }.Start();
 
+        Trace("ícone da bandeja");
         _tray = new TrayIcon(this);
+        Trace("atalho global");
         _hotkey = new GlobalHotkey(() => NewNote());
         if (!_hotkey.Register(Settings.NewNoteHotkey))
             _tray.ShowTip($"O atalho {Settings.NewNoteHotkey} já é usado por outro programa. Escolha outro no menu da bandeja.");
 
+        Trace("lendo notas");
         var saved = Storage.LoadNotes();
         int failed = 0;
         foreach (var data in saved)
@@ -83,6 +102,7 @@ public partial class App : Application
             try { OpenNote(data); }
             catch (Exception ex) { failed++; Log.Error($"Falha ao abrir a nota {data.Id}", ex); }
         }
+        _startupDone = true;
         Log.Info($"Início: {saved.Count} notas salvas, {_notes.Count} abertas, {_closed.Count} fechadas, {failed} com erro");
 
         if (saved.Count == 0)
@@ -122,7 +142,9 @@ public partial class App : Application
     {
         var note = new NoteWindow(data);
         _notes.Add(note);
+        Trace($"nota {data.Id[..8]}: Show");
         note.Show();
+        Trace($"nota {data.Id[..8]}: aberta");
         return note;
     }
 
