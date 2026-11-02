@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace NotesOnTop;
 
@@ -40,6 +42,10 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+        // Renderização por software: com o driver de vídeo genérico do Windows (ou drivers com
+        // problema) a pintura parcial por GPU deixava áreas da nota sem cor. Para janelas
+        // pequenas como as notas o custo de CPU é desprezível.
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         System.Windows.Forms.Application.EnableVisualStyles();
         DispatcherUnhandledException += (_, args) =>
         {
