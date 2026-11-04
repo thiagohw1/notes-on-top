@@ -366,6 +366,8 @@ public partial class NoteWindow : Window
         SizeSlider.Value = Data.FontSize;
         SizeValue.Text = $"{Data.FontSize:0.#}";
         TopmostBox.IsChecked = Topmost;
+        foreach (ComboBoxItem item in ImageEditModeBox.Items)
+            if ((string)item.Tag == App.Instance.Settings.ImageEditMode) ImageEditModeBox.SelectedItem = item;
         DefaultsLabel.Text = "Definir como padrão";
         UpdateSwatchSelection();
         _syncingSettings = false;
@@ -388,6 +390,13 @@ public partial class NoteWindow : Window
         if (SizeValue == null) return;
         SizeValue.Text = $"{e.NewValue:0.#}";
         if (_ready && !_syncingSettings) SetNoteFontSize(e.NewValue);
+    }
+
+    void ImageEditModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || _syncingSettings || ImageEditModeBox.SelectedItem is not ComboBoxItem { Tag: string mode }) return;
+        App.Instance.Settings.ImageEditMode = mode;
+        App.Instance.SaveSettings();
     }
 
     void TopmostBox_Click(object sender, RoutedEventArgs e)
@@ -460,8 +469,26 @@ public partial class NoteWindow : Window
         }
     }
 
+    // ---------- edição de imagem direto na nota ----------
+
+    InlineImageEditor? _inline;
+
+    public void BeginInlineEdit(NoteImage image)
+    {
+        if (_inline != null) return;
+        SettingsPopup.IsOpen = false;
+        UpdateLayout();
+        _inline = new InlineImageEditor(this, image, InlineLayer, saved =>
+        {
+            _inline = null;
+            if (saved) Ed.ReloadImage(image.Source);
+            Editor.Focus();
+        });
+    }
+
     void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
+        if (_inline != null) { _inline.HandleKey(e); return; }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         if (e.Key == Key.N) { App.Instance.NewNote(); e.Handled = true; }
         else if (e.Key == Key.T) { ToggleTopmost(); e.Handled = true; }

@@ -241,8 +241,30 @@ public sealed partial class NoteEditor
 
     // ---------- ações ----------
 
-    /// <summary>Abre o editor de desenho; ao salvar, recarrega a imagem na nota.</summary>
+    /// <summary>Abre o desenho no modo escolhido nas configurações (janela ou direto na nota).</summary>
     public void EditImage(NoteImage image)
+    {
+        if (App.Instance.Settings.ImageEditMode == ImageEditModes.Inline) EditImageInline(image);
+        else EditImageInWindow(image);
+    }
+
+    public void EditImageInline(NoteImage image)
+    {
+        if (image.IsMissing || Window.GetWindow(_rtb) is not NoteWindow note) return;
+        Sel.Select(Sel.Start, Sel.Start);
+        SyncImageSelection();
+        note.BeginInlineEdit(image);
+    }
+
+    /// <summary>Recarrega a imagem (todas as cópias dela na nota) depois de editada.</summary>
+    public void ReloadImage(string source)
+    {
+        foreach (var same in Images().Where(i => i.Source == source)) same.Reload();
+        _changed();
+    }
+
+    /// <summary>Abre o editor em janela própria; ao salvar, recarrega a imagem na nota.</summary>
+    public void EditImageInWindow(NoteImage image)
     {
         if (image.IsMissing || Window.GetWindow(_rtb) is not { } owner) return;
         bool saved;
@@ -257,9 +279,7 @@ public sealed partial class NoteEditor
             Log.Error($"Falha no editor de imagem ({image.Source})", ex);
             return;
         }
-        if (!saved) return;
-        foreach (var same in Images().Where(i => i.Source == image.Source)) same.Reload();
-        _changed();
+        if (saved) ReloadImage(image.Source);
     }
 
     public void OpenImage(NoteImage image)

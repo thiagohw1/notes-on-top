@@ -216,6 +216,35 @@ static class Program
         editor.Close();
         owner.Close();
         Console.WriteLine($"snapshot: {output}");
+
+        // edição direto na nota: nota de teste fora da tela (Destroy fecha sem gravar nada)
+        var noteDoc = new FlowDocument();
+        noteDoc.Blocks.Add(new Paragraph(new Run("Passo a passo do cadastro")));
+        noteDoc.Blocks.Add(new Paragraph(new InlineUIContainer(new NoteImage { Source = source })));
+        noteDoc.Blocks.Add(new Paragraph(new Run("Depois clique em salvar.")));
+        var note = new NoteWindow(new NoteData
+        {
+            Id = noteId,
+            Left = -20000,
+            Top = -20000,
+            Width = 320,
+            Height = 420,
+            Content = XamlWriter.Save(noteDoc),
+        });
+        note.Show();
+        note.UpdateLayout();
+        var image = note.Ed.Images().Single();
+        note.BeginInlineEdit(image);
+        note.UpdateLayout();
+        var noteContent = (FrameworkElement)note.Content;
+        var noteBitmap = new RenderTargetBitmap((int)noteContent.ActualWidth, (int)noteContent.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        noteBitmap.Render(noteContent);
+        var inlineOutput = Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + "-na-nota.png");
+        var noteEncoder = new PngBitmapEncoder();
+        noteEncoder.Frames.Add(BitmapFrame.Create(noteBitmap));
+        using (var stream = File.Create(inlineOutput)) noteEncoder.Save(stream);
+        note.Destroy();
+        Console.WriteLine($"snapshot: {inlineOutput}");
     }
 
     static Color Pixel(string path, int x, int y) =>

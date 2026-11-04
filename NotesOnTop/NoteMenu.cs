@@ -110,7 +110,11 @@ static class NoteMenu
     static void AddImageItems(ItemCollection items, NoteWindow note, NoteImage image)
     {
         var ed = note.Ed;
+        bool inline = App.Instance.Settings.ImageEditMode == ImageEditModes.Inline;
         items.Add(Item("Editar / desenhar…", () => Later(note, () => ed.EditImage(image)), "", "duplo clique"));
+        items.Add(inline
+            ? Item("Editar em janela (recortar, girar)", () => Later(note, () => ed.EditImageInWindow(image)), "")
+            : Item("Editar direto na nota", () => Later(note, () => ed.EditImageInline(image)), ""));
         items.Add(Item("Abrir no visualizador", () => ed.OpenImage(image), ""));
         items.Add(Item("Copiar imagem", () => ed.CopyImage(image), ""));
         items.Add(Item("Salvar imagem como…", () => Later(note, () => ed.SaveImageAs(image, note)), ""));

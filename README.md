@@ -18,6 +18,8 @@ Notas adesivas nativas para Windows (C# / WPF / .NET 10). Fica na bandeja do sis
   compactadas (PNG para prints, JPEG para fotos). Clique seleciona, a alça no canto redimensiona.
 - **Desenhar na imagem:** duplo clique abre o editor (seta, retângulo, círculo, marca-texto, caneta, texto, números,
   ocultar/pixelar, recortar, girar). Os desenhos ficam separados do original e podem ser alterados depois.
+  Em *Editar imagens* (engrenagem ou bandeja) escolha **em janela própria** ou **direto na nota** (barra compacta
+  sobre a imagem; Enter ou clique fora conclui, Esc cancela; recortar/girar pelo botão "abrir em janela").
 - **Listas:** `[]` → checklist (clique na caixa para marcar) · `1. ` → numerada · `- ` → marcadores. Enter numa linha vazia encerra a lista.
 - **Atalhos:** `Ctrl+B/I/U`, `Ctrl+Shift+X` tachado, `Ctrl+Shift+H` marca-texto, `Ctrl+Shift+>`/`<` tamanho,
   `Ctrl+Shift+V` colar sem formatação, `Ctrl+N` nova nota.

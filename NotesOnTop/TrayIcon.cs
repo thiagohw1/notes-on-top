@@ -130,6 +130,15 @@ sealed class TrayIcon : IDisposable
         }
         _menu.Items.Add(hotkey);
 
+        var editMode = new WF.ToolStripMenuItem("Edição de imagens");
+        foreach (var (mode, label) in new[] { (ImageEditModes.Window, "Em janela própria (maior)"), (ImageEditModes.Inline, "Direto na nota (rápido)") })
+        {
+            var m = mode;
+            editMode.DropDownItems.Add(new WF.ToolStripMenuItem(label, null, (_, _) => { s.ImageEditMode = m; _app.SaveSettings(); })
+            { Checked = s.ImageEditMode == m });
+        }
+        _menu.Items.Add(editMode);
+
         _menu.Items.Add(new WF.ToolStripMenuItem("Iniciar com o Windows", null, (_, _) => StartupManager.SetEnabled(!StartupManager.IsEnabled))
         { Checked = StartupManager.IsEnabled });
         _menu.Items.Add("Abrir pasta das notas", null, (_, _) => Process.Start("explorer.exe", Storage.Root));

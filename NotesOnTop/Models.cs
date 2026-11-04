@@ -53,4 +53,12 @@ public sealed class AppSettings
     public double DefaultHeight { get; set; } = 260;
     /// <summary>Atalho global para criar nota (ex.: "Ctrl+Alt+N"); vazio desativa.</summary>
     public string NewNoteHotkey { get; set; } = "Ctrl+Alt+N";
+    /// <summary>Onde o duplo clique na imagem abre o desenho: <see cref="ImageEditModes"/>.</summary>
+    public string ImageEditMode { get; set; } = ImageEditModes.Window;
+}
+
+public static class ImageEditModes
+{
+    public const string Window = "window";
+    public const string Inline = "inline";
 }

@@ -100,6 +100,9 @@
             <FlowDocument PagePadding="0" />
         </RichTextBox>
 
+        <!-- Camada da edição de imagem direto na nota (fica por cima do texto enquanto ativa) -->
+        <Grid x:Name="InlineLayer" Grid.Row="1" Visibility="Collapsed" ClipToBounds="True" Background="#01000000" />
+
         <!-- Painel de configurações da nota -->
         <Popup x:Name="SettingsPopup"
                PlacementTarget="{Binding ElementName=SettingsButton}"
@@ -129,6 +132,12 @@
                             IsSnapToTickEnabled="True" Margin="0,4,0,8" ValueChanged="SizeSlider_ValueChanged" />
 
                     <CheckBox x:Name="TopmostBox" Content="Sempre visível (Ctrl+T)" Click="TopmostBox_Click" />
+
+                    <TextBlock Text="Editar imagens (todas as notas)" Style="{StaticResource SectionLabel}" Margin="0,12,0,0" />
+                    <ComboBox x:Name="ImageEditModeBox" Margin="0,6,0,0" SelectionChanged="ImageEditModeBox_SelectionChanged">
+                        <ComboBoxItem Content="Em janela própria (maior)" Tag="window" />
+                        <ComboBoxItem Content="Direto na nota (rápido)" Tag="inline" />
+                    </ComboBox>
 
                     <Separator Margin="0,12" />
 
