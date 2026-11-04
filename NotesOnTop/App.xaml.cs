@@ -104,6 +104,7 @@ public partial class App : Application
         }
         _startupDone = true;
         Log.Info($"Início: {saved.Count} notas salvas, {_notes.Count} abertas, {_closed.Count} fechadas, {failed} com erro");
+        ImageStore.Cleanup(saved);
 
         if (saved.Count == 0)
         {

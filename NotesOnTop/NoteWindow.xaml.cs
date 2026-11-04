@@ -57,7 +57,8 @@ public partial class NoteWindow : Window
         };
 
         App.Trace($"{tag}: editor");
-        Ed = new NoteEditor(Editor, () => _themeForeground);
+        Ed = new NoteEditor(Editor, () => _themeForeground, data.Id, MarkDirty);
+        Ed.AutoLinkDocument();
         // o ContextMenu herda a fonte do editor; mantém o menu sempre na fonte do sistema
         _menu.FontFamily = SystemFonts.MessageFontFamily;
         _menu.FontSize = 14;
@@ -148,8 +149,9 @@ public partial class NoteWindow : Window
         SaveNow();
     }
 
+    /// <summary>Sem texto e sem imagens (fechar uma nota vazia a descarta).</summary>
     public bool IsEmpty =>
-        new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd).Text.Trim().Length == 0;
+        new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd).Text.Trim().Length == 0 && !Ed.HasImages;
 
     /// <summary>Roda a cada tecla: olha só a estrutura do documento, sem ler o texto todo.</summary>
     void UpdatePlaceholder()
@@ -173,6 +175,7 @@ public partial class NoteWindow : Window
         Editor.Document.Foreground = _themeForeground;
         Editor.CaretBrush = _themeForeground;
         Placeholder.Foreground = _themeForeground;
+        Editor.Resources["NoteLinkBrush"] = Frozen(ColorUtil.IsDark(bg) ? Color.FromRgb(0x8A, 0xC4, 0xFF) : Color.FromRgb(0x0B, 0x57, 0xD0));
         NewButton.Foreground = PinButton.Foreground = SettingsButton.Foreground = CloseButton.Foreground = _themeForeground;
         Grip.Background = Frozen(ColorUtil.Mix(bg, accent, 0.3));
         _barHoverBrush = Frozen(ColorUtil.Mix(bg, accent, 0.04));
@@ -462,6 +465,11 @@ public partial class NoteWindow : Window
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         if (e.Key == Key.N) { App.Instance.NewNote(); e.Handled = true; }
         else if (e.Key == Key.T) { ToggleTopmost(); e.Handled = true; }
+        else if (e.Key == Key.K && (Ed.LinkAtCaret != null || Ed.CanInsertLink))
+        {
+            NoteMenu.AskLink(this, Ed.LinkAtCaret is { } link ? NoteEditor.AddressOf(link) : "");
+            e.Handled = true;
+        }
         else if (e.Key == Key.W) { CloseNote(); e.Handled = true; }
     }
 

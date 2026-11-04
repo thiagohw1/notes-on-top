@@ -16,7 +16,7 @@ namespace NotesOnTop;
 /// numerada, "-" vira marcadores) e os comandos de formatação usados pelo menu de contexto.
 /// Itens de checklist são parágrafos que começam com ☐ ou ☑; clicar no símbolo marca/desmarca.
 /// </summary>
-public sealed class NoteEditor
+public sealed partial class NoteEditor
 {
     public const char Unchecked = '☐';
     public const char Checked = '☑';
@@ -28,11 +28,16 @@ public sealed class NoteEditor
 
     readonly RichTextBox _rtb;
     readonly Func<Brush> _themeForeground;
+    readonly string _noteId;
+    /// <summary>Avisa a nota de mudanças que não passam pelo texto (ex.: tamanho de imagem).</summary>
+    readonly Action _changed;
 
-    public NoteEditor(RichTextBox rtb, Func<Brush> themeForeground)
+    public NoteEditor(RichTextBox rtb, Func<Brush> themeForeground, string noteId, Action changed)
     {
         _rtb = rtb;
         _themeForeground = themeForeground;
+        _noteId = noteId;
+        _changed = changed;
         rtb.PreviewKeyDown += OnPreviewKeyDown;
         rtb.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnKeyDownAfterEditor), true);
         rtb.AddHandler(UIElement.TextInputEvent, new TextCompositionEventHandler(OnTextInputAfterEditor), true);
@@ -40,6 +45,7 @@ public sealed class NoteEditor
         rtb.PreviewMouseMove += OnPreviewMouseMove;
         rtb.PreviewMouseRightButtonDown += OnPreviewMouseRightButtonDown;
         DataObject.AddPastingHandler(rtb, OnPasting);
+        HookImages();
     }
 
     TextSelection Sel => _rtb.Selection;
@@ -244,8 +250,8 @@ public sealed class NoteEditor
     void OnKeyDownAfterEditor(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.None) return;
-        if (e.Key == Key.Enter) AfterTyping(AfterEnter);
-        else if (e.Key == Key.Space) AfterTyping(AfterSpace);
+        if (e.Key == Key.Enter) AfterTyping(() => { AutoLinkNearCaret(includePrevious: true); AfterEnter(); });
+        else if (e.Key == Key.Space) AfterTyping(() => { AutoLinkNearCaret(includePrevious: false); AfterSpace(); });
     }
 
     void OnTextInputAfterEditor(object sender, TextCompositionEventArgs e)
@@ -385,18 +391,35 @@ public sealed class NoteEditor
 
     void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (CheckboxAt(e.GetPosition(_rtb)) is { } para)
+        if (HandleImageMouseDown(e)) return;
+        var point = e.GetPosition(_rtb);
+        if (Keyboard.Modifiers == ModifierKeys.Control && LinkAt(_rtb.GetPositionFromPoint(point, false)) is { } link)
+        {
+            OpenLink(link);
+            e.Handled = true;
+        }
+        else if (CheckboxAt(point) is { } para)
         {
             ToggleCheck(para);
             e.Handled = true;
         }
     }
 
-    /// <summary>Clique direito sobre o texto selecionado mantém a seleção para o menu de formatação.</summary>
+    /// <summary>
+    /// Clique direito sobre imagem a seleciona; sobre o texto selecionado mantém a seleção
+    /// (o menu mostra as opções do que está selecionado).
+    /// </summary>
     void OnPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
+        var point = e.GetPosition(_rtb);
+        if (ImageAt(point) is { } image)
+        {
+            SelectImage(image);
+            e.Handled = true;
+            return;
+        }
         if (Sel.IsEmpty) return;
-        var pos = _rtb.GetPositionFromPoint(e.GetPosition(_rtb), true);
+        var pos = _rtb.GetPositionFromPoint(point, true);
         if (pos != null && pos.CompareTo(Sel.Start) >= 0 && pos.CompareTo(Sel.End) <= 0)
         {
             _rtb.Focus();
@@ -404,16 +427,29 @@ public sealed class NoteEditor
         }
     }
 
+    /// <summary>Cursor: mão sobre caixa da checklist e sobre link com Ctrl; seta diagonal na alça da imagem.</summary>
     void OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
-        bool overBox = e.LeftButton == MouseButtonState.Released && CheckboxAt(e.GetPosition(_rtb)) != null;
-        if (overBox == _rtb.ForceCursor) return;
-        _rtb.ForceCursor = overBox;
-        if (overBox) _rtb.Cursor = Cursors.Hand;
+        if (HandleImageMouseMove(e)) return;
+        Cursor? cursor = null;
+        if (e.LeftButton == MouseButtonState.Released)
+        {
+            var point = e.GetPosition(_rtb);
+            if (IsOverImageHandle(point)) cursor = Cursors.SizeNWSE;
+            else if (CheckboxAt(point) != null
+                     || (Keyboard.Modifiers == ModifierKeys.Control && LinkAt(_rtb.GetPositionFromPoint(point, false)) != null))
+                cursor = Cursors.Hand;
+        }
+        if (cursor == null && !_rtb.ForceCursor) return;
+        _rtb.ForceCursor = cursor != null;
+        if (cursor != null) _rtb.Cursor = cursor;
         else _rtb.ClearValue(FrameworkElement.CursorProperty);
     }
 
-    /// <summary>Evita colar imagens (não são suportadas nas notas).</summary>
+    /// <summary>
+    /// Colagem de texto: imagens embutidas em RTF viram texto simples (imagens entram pelo
+    /// Ctrl+V tratado em NoteEditor.Images) e endereços colados viram links.
+    /// </summary>
     void OnPasting(object sender, DataObjectPastingEventArgs e)
     {
         var data = e.DataObject;
@@ -425,6 +461,7 @@ public sealed class NoteEditor
         }
         if (e.FormatToApply == DataFormats.Rtf && data.GetData(DataFormats.Rtf) is string rtf && rtf.Contains("\\pict"))
             e.FormatToApply = hasText ? DataFormats.UnicodeText : e.FormatToApply;
+        AfterTyping(AutoLinkDocument);
     }
 
     // ---------- utilitários de documento ----------

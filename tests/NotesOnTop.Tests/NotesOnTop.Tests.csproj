@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Testes de fumaça sem dependências externas. Rodar: dotnet run (pasta tests/NotesOnTop.Tests) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>NotesOnTop.Tests</AssemblyName>
+    <RootNamespace>NotesOnTop.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\NotesOnTop\NotesOnTop.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -91,6 +91,11 @@
                     <Setter Property="Margin" Value="0" />
                     <Setter Property="Padding" Value="24,0,0,0" />
                 </Style>
+                <SolidColorBrush x:Key="NoteLinkBrush" Color="#0B57D0" />
+                <Style TargetType="Hyperlink">
+                    <Setter Property="Foreground" Value="{DynamicResource NoteLinkBrush}" />
+                    <Setter Property="TextDecorations" Value="Underline" />
+                </Style>
             </RichTextBox.Resources>
             <FlowDocument PagePadding="0" />
         </RichTextBox>

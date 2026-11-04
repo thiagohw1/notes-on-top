@@ -38,8 +38,24 @@ static class NoteMenu
     public static void Populate(ContextMenu menu, NoteWindow note)
     {
         var ed = note.Ed;
-        bool hasSelection = !note.Editor.Selection.IsEmpty;        var items = menu.Items;
+        bool hasSelection = !note.Editor.Selection.IsEmpty;
+        var items = menu.Items;
         items.Clear();
+
+        if (ed.SelectedImage is { } image)
+        {
+            AddImageItems(items, note, image);
+            return;
+        }
+
+        if (ed.LinkAtCaret is { } link)
+        {
+            items.Add(Item("Abrir link", () => ed.OpenLink(link), "", "Ctrl+clique"));
+            items.Add(Item("Copiar endereço", () => ed.CopyLink(link), ""));
+            items.Add(Item("Editar link…", () => Later(note, () => AskLink(note, NoteEditor.AddressOf(link))), ""));
+            items.Add(Item("Remover link", () => ed.RemoveLink(link), ""));
+            items.Add(new Separator());
+        }
 
         items.Add(Panel(Toolbar(ed)));
 
@@ -59,6 +75,12 @@ static class NoteMenu
         if (hasSelection) items.Add(Item("Limpar formatação", ed.ClearFormatting, ""));
         items.Add(new Separator());
 
+        if (hasSelection && ed.LinkAtCaret == null && ed.CanInsertLink)
+        {
+            items.Add(Item("Inserir link…", () => Later(note, () => AskLink(note, "")), "", "Ctrl+K"));
+            items.Add(new Separator());
+        }
+
         if (hasSelection)
         {
             var lists = Sub("Transformar em lista", "");
@@ -75,12 +97,39 @@ static class NoteMenu
             items.Add(new Separator());
             items.Add(Item("Colar", ed.Paste, "", "Ctrl+V"));
             items.Add(Item("Colar sem formatação", ed.PastePlain, null, "Ctrl+Shift+V"));
+            items.Add(Item("Inserir imagem…", () => Later(note, () => ed.InsertImageFromFile(note)), ""));
             items.Add(Item("Selecionar tudo", ed.SelectAll, "", "Ctrl+A"));
             items.Add(new Separator());
             items.Add(Item("Nova nota", () => App.Instance.NewNote(), "", "Ctrl+N"));
         }
         items.Add(Item("Configurações da nota…", () => Later(note, note.OpenSettings), ""));
         if (!hasSelection) items.Add(Item("Fechar nota", () => Later(note, note.CloseNote), "", "Ctrl+W"));
+    }
+
+    /// <summary>Menu quando uma imagem está selecionada.</summary>
+    static void AddImageItems(ItemCollection items, NoteWindow note, NoteImage image)
+    {
+        var ed = note.Ed;
+        items.Add(Item("Abrir imagem", () => ed.OpenImage(image), "", "duplo clique"));
+        items.Add(Item("Copiar imagem", () => ed.CopyImage(image), ""));
+        items.Add(Item("Salvar imagem como…", () => Later(note, () => ed.SaveImageAs(image, note)), ""));
+        var size = Sub("Tamanho", "");
+        size.Items.Add(Item("Pequena", () => ed.SetImageWidth(image, 120), isChecked: image.DisplayWidth == 120));
+        size.Items.Add(Item("Média", () => ed.SetImageWidth(image, 200), isChecked: image.DisplayWidth == 200));
+        size.Items.Add(Item("Largura da nota", () => ed.SetImageWidth(image, 0), isChecked: image.DisplayWidth == 0));
+        size.Items.Add(Item("Tamanho original", () => ed.SetImageWidth(image, -1), isChecked: image.DisplayWidth > 0 && image.DisplayWidth == image.PixelWidth));
+        items.Add(size);
+        items.Add(new Separator());
+        items.Add(Item("Excluir imagem", () => ed.DeleteImage(image), "", "Delete"));
+    }
+
+    /// <summary>Pede o endereço e cria/edita o link.</summary>
+    public static void AskLink(NoteWindow note, string current)
+    {
+        var address = InputDialog.Ask(note, "Link", "Endereço (site ou e-mail):", current);
+        if (string.IsNullOrWhiteSpace(address)) return;
+        if (!note.Ed.SetLink(address))
+            MessageBox.Show(note, "Endereço inválido.", "Notes on Top", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     static void AddListItems(ItemCollection items, NoteEditor ed)

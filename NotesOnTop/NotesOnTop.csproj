@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <InternalsVisibleTo Include="NotesOnTop.Tests" />
   </ItemGroup>
 
 </Project>

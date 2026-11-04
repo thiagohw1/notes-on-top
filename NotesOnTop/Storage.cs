@@ -52,7 +52,10 @@ static class Storage
         var source = Path.Combine(NotesDir, id + ".json");
         if (!File.Exists(source)) return;
         Directory.CreateDirectory(TrashDir);
-        File.Move(source, Path.Combine(TrashDir, $"{id}_{DateTime.Now:yyyyMMdd-HHmmss}.json"), true);
+        var stamp = $"{DateTime.Now:yyyyMMdd-HHmmss}";
+        File.Move(source, Path.Combine(TrashDir, $"{id}_{stamp}.json"), true);
+        try { ImageStore.MoveToTrash(id, TrashDir, stamp); }
+        catch (Exception ex) { Log.Error($"Falha ao mover imagens da nota {id}", ex); }
     }
 
     public static AppSettings LoadSettings()
