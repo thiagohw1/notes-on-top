@@ -212,11 +212,89 @@ static class ImageStore
         var image = new BitmapImage();
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
+        // sem cache por endereço: depois de editar, o mesmo arquivo precisa ser lido de novo
+        image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
         image.UriSource = new Uri(FullPath(source));
         if (decodeWidth > 0) image.DecodePixelWidth = decodeWidth;
         image.EndInit();
         image.Freeze();
         return image;
+    }
+
+    // ---------- edição (desenhos) ----------
+    // Para "abc.png" exibido na nota: "abc.orig.png" guarda a imagem sem desenhos (criado na
+    // primeira edição) e "abc.json" guarda os desenhos. A versão exibida é sempre gerada a partir
+    // do original + desenhos numa única compressão, então editar várias vezes não degrada a imagem.
+
+    public static string OriginalPath(string source)
+    {
+        var full = FullPath(source);
+        return Path.Combine(Path.GetDirectoryName(full)!, Path.GetFileNameWithoutExtension(full) + ".orig" + Path.GetExtension(full));
+    }
+
+    public static string AnnotationsPath(string source) => Path.ChangeExtension(FullPath(source), ".json");
+
+    /// <summary>Imagem base para editar: o original sem desenhos, se já existir.</summary>
+    public static BitmapSource LoadOriginal(string source)
+    {
+        var path = File.Exists(OriginalPath(source)) ? OriginalPath(source) : FullPath(source);
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+        image.UriSource = new Uri(path);
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    public static List<Annotation> LoadAnnotations(string source)
+    {
+        try
+        {
+            var path = AnnotationsPath(source);
+            if (File.Exists(path))
+                return System.Text.Json.JsonSerializer.Deserialize<List<Annotation>>(File.ReadAllText(path)) ?? new();
+        }
+        catch (Exception ex) { Log.Error($"Desenhos ilegíveis em {source}", ex); }
+        return new();
+    }
+
+    /// <summary>
+    /// Grava o resultado do editor. <paramref name="baseChanged"/>: houve recorte/rotação.
+    /// Sem desenhos, a imagem exibida passa a ser a própria base e os arquivos extras são apagados.
+    /// </summary>
+    public static void SaveEdit(string source, BitmapSource baseImage, bool baseChanged, List<Annotation> items)
+    {
+        var full = FullPath(source);
+        var original = OriginalPath(source);
+        var annotations = AnnotationsPath(source);
+        bool png = Path.GetExtension(full).Equals(".png", StringComparison.OrdinalIgnoreCase);
+        BitmapEncoder NewEncoder(int jpegQuality) => png ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = jpegQuality };
+        BitmapSource ForEncoder(BitmapSource b) => png ? b : new FormatConvertedBitmap(b, PixelFormats.Bgr24, null, 0);
+
+        if (items.Count == 0)
+        {
+            if (baseChanged) WriteAtomic(full, Encode(NewEncoder(90), ForEncoder(baseImage)));
+            else if (File.Exists(original)) File.Copy(original, full, true);
+            if (File.Exists(original)) File.Delete(original);
+            if (File.Exists(annotations)) File.Delete(annotations);
+            return;
+        }
+
+        if (baseChanged) WriteAtomic(original, Encode(NewEncoder(92), ForEncoder(baseImage)));
+        else if (!File.Exists(original)) File.Copy(full, original);
+        WriteAtomic(annotations, System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(items)));
+        var composed = AnnotationRenderer.Compose(baseImage, items);
+        WriteAtomic(full, Encode(NewEncoder(90), ForEncoder(composed)));
+        Log.Info($"Imagem {Path.GetFileName(full)} editada: {items.Count} desenho(s), {new FileInfo(full).Length / 1024} KB");
+    }
+
+    static void WriteAtomic(string path, byte[] data)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllBytes(tmp, data);
+        File.Move(tmp, path, true);
     }
 
     // ---------- limpeza ----------
@@ -238,7 +316,7 @@ static class ImageStore
             {
                 noteIds.Add(note.Id);
                 foreach (Match m in SourceAttribute.Matches(note.Content))
-                    used.Add(FullPath(m.Groups[1].Value));
+                    used.Add(Stem(FullPath(m.Groups[1].Value)));
             }
             int removed = 0;
             foreach (var dir in Directory.GetDirectories(Root))
@@ -249,7 +327,8 @@ static class ImageStore
                     removed++;
                     continue;
                 }
-                foreach (var file in Directory.GetFiles(dir).Where(f => !used.Contains(f)))
+                // abc.png, abc.orig.png e abc.json pertencem à mesma imagem
+                foreach (var file in Directory.GetFiles(dir).Where(f => !used.Contains(Stem(f))))
                 {
                     File.Delete(file);
                     removed++;
@@ -258,6 +337,14 @@ static class ImageStore
             if (removed > 0) Log.Info($"Limpeza de imagens: {removed} item(ns) sem uso removido(s)");
         }
         catch (Exception ex) { Log.Error("Falha na limpeza de imagens", ex); }
+    }
+
+    /// <summary>Caminho sem nada a partir do primeiro ponto do nome: identifica a imagem e seus arquivos extras.</summary>
+    static string Stem(string path)
+    {
+        var name = Path.GetFileName(path);
+        int dot = name.IndexOf('.');
+        return Path.Combine(Path.GetDirectoryName(path)!, dot < 0 ? name : name[..dot]);
     }
 
     /// <summary>Leva as imagens de uma nota excluída para a lixeira.</summary>

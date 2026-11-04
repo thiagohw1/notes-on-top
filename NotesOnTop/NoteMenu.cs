@@ -110,7 +110,8 @@ static class NoteMenu
     static void AddImageItems(ItemCollection items, NoteWindow note, NoteImage image)
     {
         var ed = note.Ed;
-        items.Add(Item("Abrir imagem", () => ed.OpenImage(image), "", "duplo clique"));
+        items.Add(Item("Editar / desenhar…", () => Later(note, () => ed.EditImage(image)), "", "duplo clique"));
+        items.Add(Item("Abrir no visualizador", () => ed.OpenImage(image), ""));
         items.Add(Item("Copiar imagem", () => ed.CopyImage(image), ""));
         items.Add(Item("Salvar imagem como…", () => Later(note, () => ed.SaveImageAs(image, note)), ""));
         var size = Sub("Tamanho", "");

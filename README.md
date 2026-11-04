@@ -13,6 +13,11 @@ Notas adesivas nativas para Windows (C# / WPF / .NET 10). Fica na bandeja do sis
 - **Faixa superior** (aparece ao passar o mouse): `+` nova nota, alfinete (sempre visível, `Ctrl+T`) e engrenagem.
 - **Engrenagem:** cor da nota, fonte, tamanho do texto, sempre visível, definir como padrão e excluir nota.
 - **Formatar:** selecione o texto e clique com o botão direito — barra com negrito, itálico, sublinhado, tachado e tamanho, mais cores do texto e marca-texto.
+- **Links:** endereços e e-mails viram links ao digitar ou colar; **Ctrl+clique** abre; Ctrl+K cria link na seleção.
+- **Imagens:** Ctrl+V de prints, arrastar arquivos ou "Inserir imagem…". São reduzidas (lado maior ≤ 1600 px) e
+  compactadas (PNG para prints, JPEG para fotos). Clique seleciona, a alça no canto redimensiona.
+- **Desenhar na imagem:** duplo clique abre o editor (seta, retângulo, círculo, marca-texto, caneta, texto, números,
+  ocultar/pixelar, recortar, girar). Os desenhos ficam separados do original e podem ser alterados depois.
 - **Listas:** `[]` → checklist (clique na caixa para marcar) · `1. ` → numerada · `- ` → marcadores. Enter numa linha vazia encerra a lista.
 - **Atalhos:** `Ctrl+B/I/U`, `Ctrl+Shift+X` tachado, `Ctrl+Shift+H` marca-texto, `Ctrl+Shift+>`/`<` tamanho,
   `Ctrl+Shift+V` colar sem formatação, `Ctrl+N` nova nota.

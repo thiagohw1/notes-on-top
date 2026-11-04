@@ -211,7 +211,7 @@ public sealed partial class NoteEditor
         else
         {
             SelectImage(image);
-            if (e.ClickCount == 2) OpenImage(image);
+            if (e.ClickCount == 2) _rtb.Dispatcher.BeginInvoke(() => EditImage(image));
         }
         e.Handled = true;
         return true;
@@ -240,6 +240,27 @@ public sealed partial class NoteEditor
         ImageAt(point) is { IsSelected: true } image && image.HandleRect.Contains(_rtb.TranslatePoint(point, image));
 
     // ---------- ações ----------
+
+    /// <summary>Abre o editor de desenho; ao salvar, recarrega a imagem na nota.</summary>
+    public void EditImage(NoteImage image)
+    {
+        if (image.IsMissing || Window.GetWindow(_rtb) is not { } owner) return;
+        bool saved;
+        try
+        {
+            var editor = new ImageEditorWindow(image.Source, owner);
+            editor.ShowDialog();
+            saved = editor.Saved;
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Falha no editor de imagem ({image.Source})", ex);
+            return;
+        }
+        if (!saved) return;
+        foreach (var same in Images().Where(i => i.Source == image.Source)) same.Reload();
+        _changed();
+    }
 
     public void OpenImage(NoteImage image)
     {

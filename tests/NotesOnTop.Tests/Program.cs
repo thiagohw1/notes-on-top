@@ -21,13 +21,26 @@ static class Program
     static int _failures;
 
     [STAThread]
-    static int Main()
+    static int Main(string[] args)
     {
         var noteId = "teste-" + Guid.NewGuid().ToString("N")[..8];
+        // estilos do App.xaml (sem iniciar o app: OnStartup só roda com Run())
+        new App().InitializeComponent();
+        if (args.Length == 2 && args[0] == "--snapshot")
+        {
+            try { Snapshot(noteId, args[1]); }
+            finally
+            {
+                var dir = Path.Combine(ImageStore.Root, noteId);
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+            return 0;
+        }
         try
         {
             ImageCompression(noteId);
             ImageSerialization(noteId);
+            Editor(noteId);
             Links();
             Cleanup(noteId);
         }
@@ -102,6 +115,127 @@ static class Program
         Check(image != null && image.Source == source, "referência da imagem preservada");
         Check(image != null && image.DisplayWidth == 150, "largura exibida preservada");
         Check(image != null && !image.IsMissing && image.PixelWidth == 800, "arquivo da imagem carregado");
+    }
+
+    static void Editor(string noteId)
+    {
+        Console.WriteLine("Editor de desenho");
+        var source = ImageStore.Save(Blank(800, 600), noteId);
+        var full = ImageStore.FullPath(source);
+        var originalBytes = File.ReadAllBytes(full);
+
+        var items = new List<Annotation>
+        {
+            new() { Kind = AnnotationKind.Rect, X1 = 100, Y1 = 100, X2 = 300, Y2 = 200, Color = "#E53935", Width = 8 },
+            new() { Kind = AnnotationKind.Arrow, X1 = 400, Y1 = 400, X2 = 600, Y2 = 300, Color = "#1E88E5", Width = 6 },
+            new() { Kind = AnnotationKind.Ellipse, X1 = 500, Y1 = 50, X2 = 700, Y2 = 150, Color = "#43A047", Width = 4 },
+            new() { Kind = AnnotationKind.Highlight, X1 = 50, Y1 = 500, X2 = 300, Y2 = 540, Color = "#FDD835" },
+            new() { Kind = AnnotationKind.Pen, Path = new List<double> { 10, 10, 50, 40, 90, 20 }, Color = "#212121", Width = 4 },
+            new() { Kind = AnnotationKind.Text, X1 = 350, Y1 = 520, Text = "Atenção aqui", FontSize = 28, Color = "#E53935" },
+            new() { Kind = AnnotationKind.Number, X1 = 60, Y1 = 300, Number = 1, FontSize = 26, Color = "#E53935" },
+        };
+        ImageStore.SaveEdit(source, ImageStore.LoadOriginal(source), false, items);
+        Check(File.Exists(ImageStore.OriginalPath(source)), "original sem desenhos guardado (.orig)");
+        Check(File.Exists(ImageStore.AnnotationsPath(source)), "desenhos guardados (.json)");
+        var edited = Pixel(full, 100, 150);
+        Check(edited.R > 180 && edited.G < 90, $"retângulo vermelho aparece na imagem da nota (pixel {edited})");
+        var untouched = Pixel(ImageStore.OriginalPath(source), 100, 150);
+        Check(untouched.R > 240 && untouched.G > 240, "original continua sem desenhos");
+        Check(ImageStore.LoadAnnotations(source).Count == items.Count, "desenhos reabrem para edição");
+
+        ImageStore.SaveEdit(source, ImageStore.LoadOriginal(source), false, new List<Annotation>());
+        Check(!File.Exists(ImageStore.OriginalPath(source)) && !File.Exists(ImageStore.AnnotationsPath(source)),
+            "sem desenhos: arquivos extras removidos");
+        Check(File.ReadAllBytes(full).SequenceEqual(originalBytes), "sem desenhos: volta exatamente à imagem original");
+
+        var photoSource = ImageStore.Save(Photo(1200, 900), noteId);
+        var pixelate = new List<Annotation> { new() { Kind = AnnotationKind.Pixelate, X1 = 0, Y1 = 0, X2 = 400, Y2 = 300 } };
+        var baseImage = ImageStore.LoadOriginal(photoSource);
+        var composed = AnnotationRenderer.Compose(baseImage, pixelate);
+        int block = AnnotationRenderer.PixelBlock(baseImage);
+        var a = Pixel(composed, 1, 1);
+        var b = Pixel(composed, block - 2, block - 2);
+        Check(a == b, $"ocultar: área vira blocos de {block}px de cor única");
+
+        var crop = new CroppedBitmap(baseImage, new Int32Rect(100, 100, 500, 300));
+        crop.Freeze();
+        ImageStore.SaveEdit(photoSource, crop, true, new List<Annotation>
+            { new() { Kind = AnnotationKind.Arrow, X1 = 10, Y1 = 10, X2 = 200, Y2 = 100, Color = "#E53935", Width = 5 } });
+        Check(ImageStore.PixelSize(photoSource) == (500, 300), "recortar muda o tamanho da imagem da nota");
+        var originalSize = BitmapDecoder.Create(new Uri(ImageStore.OriginalPath(photoSource)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+        Check(originalSize.PixelWidth == 500, "original passa a ser a versão recortada");
+
+        var others = Directory.GetDirectories(ImageStore.Root).Where(d => Path.GetFileName(d) != noteId).ToList();
+        if (others.Count == 0)
+        {
+            var note = new NoteData
+            {
+                Id = noteId,
+                Content = XamlWriter.Save(new FlowDocument(new Paragraph(new InlineUIContainer(new NoteImage { Source = photoSource })))),
+            };
+            ImageStore.Cleanup(new List<NoteData> { note });
+            Check(File.Exists(ImageStore.OriginalPath(photoSource)) && File.Exists(ImageStore.AnnotationsPath(photoSource)),
+                "limpeza mantém .orig e .json da imagem usada");
+        }
+
+        var owner = new Window { Left = -20000, Top = -20000, Width = 10, Height = 10, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+        owner.Show();
+        try
+        {
+            var editor = new ImageEditorWindow(photoSource, owner);
+            Check(editor.Content != null, "janela do editor monta sem erro");
+        }
+        finally { owner.Close(); }
+    }
+
+    /// <summary>Desenha a janela do editor (fora da tela) num PNG, para conferir o visual.</summary>
+    static void Snapshot(string noteId, string output)
+    {
+        var source = ImageStore.Save(Screenshot(1280, 720), noteId);
+        ImageStore.SaveEdit(source, ImageStore.LoadOriginal(source), false, new List<Annotation>
+        {
+            new() { Kind = AnnotationKind.Rect, X1 = 760, Y1 = 90, X2 = 1180, Y2 = 140, Color = "#E53935", Width = 6 },
+            new() { Kind = AnnotationKind.Arrow, X1 = 560, Y1 = 330, X2 = 750, Y2 = 150, Color = "#E53935", Width = 6 },
+            new() { Kind = AnnotationKind.Number, X1 = 540, Y1 = 350, Number = 1, FontSize = 30, Color = "#E53935" },
+            new() { Kind = AnnotationKind.Highlight, X1 = 15, Y1 = 220, X2 = 520, Y2 = 250, Color = "#FDD835" },
+            new() { Kind = AnnotationKind.Ellipse, X1 = 740, Y1 = 400, X2 = 1220, Y2 = 470, Color = "#43A047", Width = 5 },
+            new() { Kind = AnnotationKind.Pixelate, X1 = 15, Y1 = 560, X2 = 520, Y2 = 640 },
+            new() { Kind = AnnotationKind.Text, X1 = 600, Y1 = 520, Text = "Clique aqui primeiro", FontSize = 34, Color = "#E53935" },
+        });
+        var owner = new Window { Left = -20000, Top = -20000, Width = 10, Height = 10, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+        owner.Show();
+        var editor = new ImageEditorWindow(source, owner) { Left = -20000, Top = -20000, Width = 1100, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual };
+        editor.Show();
+        editor.UpdateLayout();
+        var content = (FrameworkElement)editor.Content;
+        var bitmap = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(content);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var stream = File.Create(output)) encoder.Save(stream);
+        editor.Close();
+        owner.Close();
+        Console.WriteLine($"snapshot: {output}");
+    }
+
+    static Color Pixel(string path, int x, int y) =>
+        Pixel(BitmapDecoder.Create(new Uri(path), BitmapCreateOptions.IgnoreImageCache, BitmapCacheOption.OnLoad).Frames[0], x, y);
+
+    static Color Pixel(BitmapSource image, int x, int y)
+    {
+        var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        var px = new byte[4];
+        bgra.CopyPixels(new Int32Rect(x, y, 1, 1), px, 4, 0);
+        return Color.FromArgb(px[3], px[2], px[1], px[0]);
+    }
+
+    static BitmapSource Blank(int width, int height)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen()) dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, width, height));
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        return bitmap;
     }
 
     static void Cleanup(string noteId)
