@@ -8,6 +8,8 @@ using System.Windows.Media;
 
 namespace NotesOnTop;
 
+public enum HotkeyAction { NewNote, ToggleNotes, SearchNotes }
+
 public partial class App : Application
 {
     const string MutexName = "NotesOnTop.SingleInstance.v1";
@@ -17,12 +19,14 @@ public partial class App : Application
     Mutex? _mutex;
     EventWaitHandle? _signal, _quitSignal;
     TrayIcon? _tray;
-    GlobalHotkey? _hotkey;
+    readonly Dictionary<HotkeyAction, GlobalHotkey> _hotkeys = new();
+    NotesManagerWindow? _manager;
     readonly List<NoteWindow> _notes = new();
     // notas fechadas ficam só como dados; a janela é criada ao reabrir
     readonly List<NoteData> _closed = new();
 
     public static App Instance => (App)Current;
+    public IReadOnlyList<NoteWindow> OpenNotes => _notes;
     public IReadOnlyList<NoteData> ClosedNotes => _closed;
     public AppSettings Settings { get; private set; } = new();
     public bool IsQuitting { get; private set; }
@@ -87,10 +91,16 @@ public partial class App : Application
 
         Trace("ícone da bandeja");
         _tray = new TrayIcon(this);
-        Trace("atalho global");
-        _hotkey = new GlobalHotkey(() => NewNote());
-        if (!_hotkey.Register(Settings.NewNoteHotkey))
-            _tray.ShowTip($"O atalho {Settings.NewNoteHotkey} já é usado por outro programa. Escolha outro no menu da bandeja.");
+        Trace("atalhos globais");
+        var busy = new List<string>();
+        foreach (var action in Enum.GetValues<HotkeyAction>())
+        {
+            var hotkey = new GlobalHotkey(() => RunHotkey(action));
+            _hotkeys[action] = hotkey;
+            if (!hotkey.Register(HotkeyFor(action))) busy.Add(HotkeyFor(action));
+        }
+        if (busy.Count > 0)
+            _tray.ShowTip($"Atalho já usado por outro programa: {string.Join(", ", busy)}. Escolha outro em Atalhos, na bandeja.");
 
         Trace("lendo notas");
         var saved = Storage.LoadNotes();
@@ -173,17 +183,93 @@ public partial class App : Application
         note.SaveNow();
     }
 
-    /// <summary>Troca o atalho global. Retorna false se a combinação já estiver em uso.</summary>
-    public bool SetNewNoteHotkey(string gesture)
+    // ---------- atalhos globais ----------
+
+    public string HotkeyFor(HotkeyAction action) => action switch
     {
-        if (_hotkey == null || !_hotkey.Register(gesture))
+        HotkeyAction.NewNote => Settings.NewNoteHotkey,
+        HotkeyAction.ToggleNotes => Settings.ToggleNotesHotkey,
+        _ => Settings.SearchNotesHotkey,
+    };
+
+    void RunHotkey(HotkeyAction action)
+    {
+        switch (action)
         {
-            _hotkey?.Register(Settings.NewNoteHotkey);
+            case HotkeyAction.NewNote: NewNote(); break;
+            case HotkeyAction.ToggleNotes: ToggleAllNotes(); break;
+            case HotkeyAction.SearchNotes: ShowManager(); break;
+        }
+    }
+
+    /// <summary>Troca um atalho global. Retorna false se a combinação já estiver em uso.</summary>
+    public bool SetHotkey(HotkeyAction action, string gesture)
+    {
+        if (!_hotkeys.TryGetValue(action, out var hotkey)) return false;
+        if (!hotkey.Register(gesture))
+        {
+            hotkey.Register(HotkeyFor(action));
             return false;
         }
-        Settings.NewNoteHotkey = gesture;
+        switch (action)
+        {
+            case HotkeyAction.NewNote: Settings.NewNoteHotkey = gesture; break;
+            case HotkeyAction.ToggleNotes: Settings.ToggleNotesHotkey = gesture; break;
+            default: Settings.SearchNotesHotkey = gesture; break;
+        }
         SaveSettings();
         return true;
+    }
+
+    // ---------- janela "Todas as notas" e lixeira ----------
+
+    public void ShowManager()
+    {
+        if (_manager == null)
+        {
+            _manager = new NotesManagerWindow();
+            _manager.Closed += (_, _) => _manager = null;
+            _manager.Show();
+        }
+        _manager.Refresh();
+        if (_manager.WindowState == WindowState.Minimized) _manager.WindowState = WindowState.Normal;
+        _manager.Activate();
+        _manager.FocusSearch();
+    }
+
+    /// <summary>Mostra a nota na frente (reabre se estiver fechada).</summary>
+    public void ShowNote(NoteData data)
+    {
+        if (_closed.Contains(data)) { Reopen(data); return; }
+        if (_notes.FirstOrDefault(n => n.Data == data) is { } note)
+        {
+            note.Show();
+            note.FocusEditor();
+        }
+    }
+
+    /// <summary>Exclui uma nota fechada (vai para a lixeira).</summary>
+    public void DeleteClosed(NoteData data)
+    {
+        if (!_closed.Remove(data)) return;
+        Storage.DeleteNote(data.Id);
+    }
+
+    internal void RestoreFromTrash(Storage.TrashItem item)
+    {
+        var data = Storage.RestoreFromTrash(item);
+        var note = OpenNote(data);
+        note.FocusEditor();
+    }
+
+    /// <summary>Só para testes: notas fechadas sem passar pela inicialização do app.</summary>
+    internal void AddClosedForTests(IEnumerable<NoteData> notes) => _closed.AddRange(notes);
+
+    /// <summary>Esconde todas as notas abertas ou, se já estão escondidas, traz todas de volta.</summary>
+    public void ToggleAllNotes()
+    {
+        if (_notes.Any(n => n.IsVisible)) HideAll();
+        else ShowAll();
     }
 
     /// <summary>Centro da tela, em cascata para não empilhar notas exatamente no mesmo lugar.</summary>
@@ -240,8 +326,8 @@ public partial class App : Application
         Log.Info($"Saindo: {_notes.Count} notas abertas, {_closed.Count} fechadas");
         IsQuitting = true;
         SaveAll();
-        _hotkey?.Dispose();
-        _hotkey = null;
+        foreach (var hotkey in _hotkeys.Values) hotkey.Dispose();
+        _hotkeys.Clear();
         _tray?.Dispose();
         _tray = null;
         Shutdown();

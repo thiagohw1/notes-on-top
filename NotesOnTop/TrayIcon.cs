@@ -45,13 +45,31 @@ sealed class TrayIcon : IDisposable
         return new SD.Icon(stream, WF.SystemInformation.SmallIconSize);
     }
 
-    static readonly (string Gesture, string Label)[] HotkeyOptions =
+    /// <summary>Opções de atalho para cada ação (a letra muda: N nova nota, M mostrar/ocultar, F buscar).</summary>
+    static (string Gesture, string Label)[] HotkeyOptions(char letter) => new[]
     {
-        ("Ctrl+Alt+N", "Ctrl+Alt+N (recomendado)"),
-        ("Ctrl+Alt+Shift+N", "Ctrl+Alt+Shift+N"),
-        ("Win+Shift+N", "Win+Shift+N"),
+        ($"Ctrl+Alt+{letter}", $"Ctrl+Alt+{letter} (recomendado)"),
+        ($"Ctrl+Alt+Shift+{letter}", $"Ctrl+Alt+Shift+{letter}"),
+        ($"Win+Shift+{letter}", $"Win+Shift+{letter}"),
         ("", "Desativado"),
     };
+
+    WF.ToolStripMenuItem HotkeyMenu(string title, HotkeyAction action, char letter)
+    {
+        var current = _app.HotkeyFor(action);
+        var menu = new WF.ToolStripMenuItem(title) { ShortcutKeyDisplayString = current };
+        foreach (var (gesture, label) in HotkeyOptions(letter))
+        {
+            var g = gesture;
+            menu.DropDownItems.Add(new WF.ToolStripMenuItem(label, null, (_, _) =>
+            {
+                if (!_app.SetHotkey(action, g))
+                    ShowTip($"{g} já é usado por outro programa. Escolha outra combinação.");
+            })
+            { Checked = current == g });
+        }
+        return menu;
+    }
 
     void Build()
     {
@@ -66,8 +84,14 @@ sealed class TrayIcon : IDisposable
             Font = _boldFont,
         };
         _menu.Items.Add(newNote);
-        _menu.Items.Add("Mostrar notas", null, (_, _) => _app.ShowAll());
-        _menu.Items.Add("Ocultar notas", null, (_, _) => _app.HideAll());
+        _menu.Items.Add(new WF.ToolStripMenuItem("Todas as notas e busca…", null, (_, _) => _app.ShowManager())
+        {
+            ShortcutKeyDisplayString = s.SearchNotesHotkey,
+        });
+        _menu.Items.Add(new WF.ToolStripMenuItem("Mostrar / ocultar notas", null, (_, _) => _app.ToggleAllNotes())
+        {
+            ShortcutKeyDisplayString = s.ToggleNotesHotkey,
+        });
 
         var closed = _app.ClosedNotes.ToList();
         var reopen = new WF.ToolStripMenuItem($"Notas fechadas ({closed.Count})") { Enabled = closed.Count > 0 };
@@ -117,18 +141,11 @@ sealed class TrayIcon : IDisposable
         { Checked = s.DefaultTopmost });
         _menu.Items.Add(defaults);
 
-        var hotkey = new WF.ToolStripMenuItem("Atalho para nova nota");
-        foreach (var (gesture, label) in HotkeyOptions)
-        {
-            var g = gesture;
-            hotkey.DropDownItems.Add(new WF.ToolStripMenuItem(label, null, (_, _) =>
-            {
-                if (!_app.SetNewNoteHotkey(g))
-                    ShowTip($"{g} já é usado por outro programa. Escolha outra combinação.");
-            })
-            { Checked = s.NewNoteHotkey == g });
-        }
-        _menu.Items.Add(hotkey);
+        var hotkeys = new WF.ToolStripMenuItem("Atalhos");
+        hotkeys.DropDownItems.Add(HotkeyMenu("Nova nota", HotkeyAction.NewNote, 'N'));
+        hotkeys.DropDownItems.Add(HotkeyMenu("Mostrar / ocultar notas", HotkeyAction.ToggleNotes, 'M'));
+        hotkeys.DropDownItems.Add(HotkeyMenu("Todas as notas e busca", HotkeyAction.SearchNotes, 'F'));
+        _menu.Items.Add(hotkeys);
 
         var editMode = new WF.ToolStripMenuItem("Edição de imagens");
         foreach (var (mode, label) in new[] { (ImageEditModes.Window, "Em janela própria (maior)"), (ImageEditModes.Inline, "Direto na nota (rápido)") })

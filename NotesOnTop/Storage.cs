@@ -10,8 +10,11 @@ namespace NotesOnTop;
 /// <summary>Cada nota é um JSON em %AppData%\NotesOnTop\notes. Notas excluídas vão para "deleted".</summary>
 static class Storage
 {
-    public static readonly string Root =
+    /// <summary>Pasta dos dados. Os testes trocam por uma pasta temporária (<see cref="UseRootForTests"/>).</summary>
+    public static string Root { get; private set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NotesOnTop");
+
+    internal static void UseRootForTests(string root) => Root = root;
 
     static string NotesDir => Path.Combine(Root, "notes");
     static string TrashDir => Path.Combine(Root, "deleted");
@@ -57,6 +60,67 @@ static class Storage
         try { ImageStore.MoveToTrash(id, TrashDir, stamp); }
         catch (Exception ex) { Log.Error($"Falha ao mover imagens da nota {id}", ex); }
     }
+
+    // ---------- lixeira ----------
+    // deleted\{id}_{yyyyMMdd-HHmmss}.json e, se a nota tinha imagens, deleted\images\{id}_{carimbo}\
+
+    public sealed record TrashItem(NoteData Note, string File, DateTime DeletedAt);
+
+    public static List<TrashItem> LoadTrash()
+    {
+        var items = new List<TrashItem>();
+        if (!Directory.Exists(TrashDir)) return items;
+        foreach (var file in Directory.EnumerateFiles(TrashDir, "*.json"))
+        {
+            try
+            {
+                var note = JsonSerializer.Deserialize<NoteData>(File.ReadAllText(file), Json);
+                if (note == null) continue;
+                var stamp = Path.GetFileNameWithoutExtension(file).Split('_').LastOrDefault() ?? "";
+                var deletedAt = DateTime.TryParseExact(stamp, "yyyyMMdd-HHmmss", null, System.Globalization.DateTimeStyles.None, out var d)
+                    ? d : File.GetLastWriteTime(file);
+                items.Add(new TrashItem(note, file, deletedAt));
+            }
+            catch (Exception ex) { Log.Error($"Falha ao ler {file} da lixeira", ex); }
+        }
+        return items.OrderByDescending(i => i.DeletedAt).ToList();
+    }
+
+    /// <summary>Devolve a nota (e suas imagens) da lixeira para as notas. A nota volta aberta.</summary>
+    public static NoteData RestoreFromTrash(TrashItem item)
+    {
+        var note = item.Note;
+        if (File.Exists(Path.Combine(NotesDir, note.Id + ".json")))
+            note.Id = Guid.NewGuid().ToString("N"); // já existe uma nota com esse id: restaura como nova
+        var images = TrashImagesDir(item.File);
+        if (Directory.Exists(images))
+        {
+            var target = Path.Combine(ImageStore.Root, note.Id);
+            if (!Directory.Exists(target))
+            {
+                Directory.CreateDirectory(ImageStore.Root);
+                Directory.Move(images, target);
+            }
+            var oldId = Path.GetFileNameWithoutExtension(item.File).Split('_')[0];
+            if (oldId != note.Id) note.Content = note.Content.Replace($"\"{oldId}/", $"\"{note.Id}/");
+        }
+        note.Closed = false;
+        note.Modified = DateTime.Now;
+        SaveNote(note);
+        File.Delete(item.File);
+        return note;
+    }
+
+    /// <summary>Exclui de vez (nota e imagens).</summary>
+    public static void Purge(TrashItem item)
+    {
+        var images = TrashImagesDir(item.File);
+        if (Directory.Exists(images)) Directory.Delete(images, true);
+        if (File.Exists(item.File)) File.Delete(item.File);
+    }
+
+    static string TrashImagesDir(string trashFile) =>
+        Path.Combine(TrashDir, "images", Path.GetFileNameWithoutExtension(trashFile));
 
     public static AppSettings LoadSettings()
     {

@@ -24,34 +24,37 @@ static class Program
     static int Main(string[] args)
     {
         var noteId = "teste-" + Guid.NewGuid().ToString("N")[..8];
+        // tudo numa pasta temporária: os testes nunca tocam nas notas reais
+        var root = Path.Combine(Path.GetTempPath(), "NotesOnTop.Tests-" + Guid.NewGuid().ToString("N")[..8]);
+        Storage.UseRootForTests(root);
         // estilos do App.xaml (sem iniciar o app: OnStartup só roda com Run())
         new App().InitializeComponent();
-        if (args.Length == 2 && args[0] == "--snapshot")
-        {
-            try { Snapshot(noteId, args[1]); }
-            finally
-            {
-                var dir = Path.Combine(ImageStore.Root, noteId);
-                if (Directory.Exists(dir)) Directory.Delete(dir, true);
-            }
-            return 0;
-        }
         try
         {
-            ImageCompression(noteId);
-            ImageSerialization(noteId);
-            Editor(noteId);
-            Links();
-            Cleanup(noteId);
-        }
-        catch (Exception ex)
-        {
-            Fail($"exceção: {ex}");
+            if (args.Length == 2 && args[0] == "--snapshot")
+            {
+                Snapshot(noteId, args[1]);
+                return 0;
+            }
+            try
+            {
+                ImageCompression(noteId);
+                ImageSerialization(noteId);
+                Editor(noteId);
+                Links();
+                Cleanup(noteId);
+                Search();
+                Trash();
+                Collapse();
+            }
+            catch (Exception ex)
+            {
+                Fail($"exceção: {ex}");
+            }
         }
         finally
         {
-            var dir = Path.Combine(ImageStore.Root, noteId);
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(root)) Directory.Delete(root, true);
         }
         Console.WriteLine(_failures == 0 ? "\nTODOS OS TESTES PASSARAM" : $"\n{_failures} FALHA(S)");
         return _failures;
@@ -245,6 +248,32 @@ static class Program
         using (var stream = File.Create(inlineOutput)) noteEncoder.Save(stream);
         note.Destroy();
         Console.WriteLine($"snapshot: {inlineOutput}");
+
+        // "Todas as notas" com busca, a partir de notas de exemplo fechadas
+        App.Instance.AddClosedForTests(new[]
+        {
+            new NoteData { Theme = "Amarelo", Modified = DateTime.Now.AddMinutes(-5), Content = NoteXaml("Reunião de planejamento", "Ação: revisar o orçamento até sexta", "Levar o relatório impresso") },
+            new NoteData { Theme = "Azul", Modified = DateTime.Now.AddHours(-2), Topmost = true, Content = NoteXaml("Senha do Wi-Fi do escritório", "rede: Escritorio-5G") },
+            new NoteData { Theme = "Verde", Modified = DateTime.Now.AddDays(-1), Content = NoteXaml("Passo a passo do cadastro", new NoteImage { Source = source }, "Orçamento aprovado pelo cliente") },
+            new NoteData { Theme = "Rosa", Modified = DateTime.Now.AddDays(-3), Content = NoteXaml("Lista do mercado", "☑ leite", "☐ ovos") },
+        });
+        foreach (var (query, suffix) in new[] { ("", "-todas"), ("orcamento", "-busca") })
+        {
+            var manager = new NotesManagerWindow { Left = -20000, Top = -20000, WindowStartupLocation = WindowStartupLocation.Manual };
+            manager.Show();
+            ((TextBox)((Grid)((DockPanel)manager.Content).Children[0]).Children[0]).Text = query;
+            manager.Refresh();
+            manager.UpdateLayout();
+            var view = (FrameworkElement)manager.Content;
+            var shot = new RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            shot.Render(view);
+            var path = Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + suffix + ".png");
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(shot));
+            using (var stream = File.Create(path)) enc.Save(stream);
+            manager.Close();
+            Console.WriteLine($"snapshot: {path}");
+        }
     }
 
     static Color Pixel(string path, int x, int y) =>
@@ -265,6 +294,83 @@ static class Program
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         return bitmap;
+    }
+
+    // ---------- busca, lixeira, recolher ----------
+
+    static string NoteXaml(params object[] blocks)
+    {
+        var doc = new FlowDocument();
+        foreach (var b in blocks)
+            doc.Blocks.Add(b is string s ? new Paragraph(new Run(s)) : new Paragraph(new InlineUIContainer((UIElement)b)));
+        return XamlWriter.Save(doc);
+    }
+
+    static void Search()
+    {
+        Console.WriteLine("Busca");
+        var text = NoteText.FromXaml(NoteXaml("Reunião de planejamento", "Ação: revisar o orçamento até sexta"));
+        Check(text.StartsWith("Reunião de planejamento\n"), "texto extraído do XAML, um parágrafo por linha");
+        Check(NoteText.Title(text) == "Reunião de planejamento", "título é a primeira linha");
+        Check(NoteText.Find(text, "acao") >= 0, "\"acao\" encontra \"Ação\" (sem acento e maiúscula)");
+        Check(NoteText.Find(text, "ORÇAMENTO") >= 0, "maiúsculas não importam");
+        Check(NoteText.Find(text, "inexistente") < 0, "termo ausente não é encontrado");
+        var index = NoteText.Find(text, "orcamento");
+        var (before, match, after) = NoteText.Snippet(text, "orcamento", index);
+        Check(match == "orçamento", $"trecho destacado é o texto real (\"{match}\")");
+        Check(before.Contains("revisar") && after.Contains("sexta"), "trecho mostra o contexto em volta");
+        Check(NoteText.Title(NoteText.FromXaml(NoteXaml("☐ comprar pão"))) == "comprar pão", "título ignora a caixa da checklist");
+    }
+
+    static void Trash()
+    {
+        Console.WriteLine("Lixeira");
+        var id = Guid.NewGuid().ToString("N");
+        var source = ImageStore.Save(Screenshot(300, 200), id);
+        var note = new NoteData { Id = id, Content = NoteXaml("Nota para a lixeira", new NoteImage { Source = source }) };
+        Storage.SaveNote(note);
+        Storage.DeleteNote(id);
+        Check(!File.Exists(ImageStore.FullPath(source)), "excluir tira a nota e as imagens do lugar");
+        var item = Storage.LoadTrash().SingleOrDefault(t => t.Note.Id == id);
+        Check(item != null, "nota aparece na lixeira");
+        if (item == null) return;
+        Check((DateTime.Now - item.DeletedAt).TotalMinutes < 2, "data da exclusão lida do arquivo");
+
+        var restored = Storage.RestoreFromTrash(item);
+        Check(Storage.LoadNotes().Any(n => n.Id == restored.Id && !n.Closed), "restaurar devolve a nota, aberta");
+        Check(File.Exists(ImageStore.FullPath(source)), "restaurar devolve as imagens");
+        Check(!Storage.LoadTrash().Any(t => t.Note.Id == id), "restaurada sai da lixeira");
+
+        Storage.DeleteNote(restored.Id);
+        var again = Storage.LoadTrash().Single(t => t.Note.Id == id);
+        Storage.Purge(again);
+        Check(!Storage.LoadTrash().Any(t => t.Note.Id == id), "excluir de vez remove da lixeira");
+        Check(!Directory.Exists(Path.Combine(Storage.Root, "deleted", "images", Path.GetFileNameWithoutExtension(again.File))),
+            "excluir de vez remove as imagens");
+    }
+
+    static void Collapse()
+    {
+        Console.WriteLine("Recolher nota");
+        var note = new NoteWindow(new NoteData
+        {
+            Id = Guid.NewGuid().ToString("N"), Left = -20000, Top = -20000, Width = 280, Height = 300,
+            Content = NoteXaml("Lista do mercado", "leite"),
+        });
+        note.Show();
+        try
+        {
+            note.SetCollapsed(true);
+            note.UpdateLayout();
+            Check(note.ActualHeight <= 30, $"recolhida vira só a faixa ({note.ActualHeight:0} px)");
+            Check(note.Data.Height == 300, "altura aberta fica guardada");
+            note.SaveNow();
+            Check(Storage.LoadNotes().Single(n => n.Id == note.Data.Id) is { Collapsed: true, Height: 300 }, "estado recolhido é salvo");
+            note.SetCollapsed(false);
+            note.UpdateLayout();
+            Check(Math.Abs(note.ActualHeight - 300) < 1, "expandir volta à altura de antes");
+        }
+        finally { note.Destroy(); }
     }
 
     static void Cleanup(string noteId)

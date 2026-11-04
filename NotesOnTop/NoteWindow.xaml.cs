@@ -59,6 +59,7 @@ public partial class NoteWindow : Window
         App.Trace($"{tag}: editor");
         Ed = new NoteEditor(Editor, () => _themeForeground, data.Id, MarkDirty);
         Ed.AutoLinkDocument();
+        if (data.Collapsed) ApplyCollapsed();
         // o ContextMenu herda a fonte do editor; mantém o menu sempre na fonte do sistema
         _menu.FontFamily = SystemFonts.MessageFontFamily;
         _menu.FontSize = 14;
@@ -117,7 +118,7 @@ public partial class NoteWindow : Window
                 Data.Left = Left;
                 Data.Top = Top;
                 Data.Width = Width;
-                Data.Height = Height;
+                if (!Data.Collapsed) Data.Height = Height; // recolhida: Height guarda a altura aberta
             }
             Data.Topmost = Topmost;
             Data.Content = XamlWriter.Save(Editor.Document);
@@ -176,7 +177,8 @@ public partial class NoteWindow : Window
         Editor.CaretBrush = _themeForeground;
         Placeholder.Foreground = _themeForeground;
         Editor.Resources["NoteLinkBrush"] = Frozen(ColorUtil.IsDark(bg) ? Color.FromRgb(0x8A, 0xC4, 0xFF) : Color.FromRgb(0x0B, 0x57, 0xD0));
-        NewButton.Foreground = PinButton.Foreground = SettingsButton.Foreground = CloseButton.Foreground = _themeForeground;
+        NewButton.Foreground = PinButton.Foreground = SettingsButton.Foreground = CloseButton.Foreground =
+            CollapseButton.Foreground = BarTitle.Foreground = _themeForeground;
         Grip.Background = Frozen(ColorUtil.Mix(bg, accent, 0.3));
         _barHoverBrush = Frozen(ColorUtil.Mix(bg, accent, 0.04));
         _borderColor = ColorUtil.Mix(bg, accent, 0.18);
@@ -211,7 +213,9 @@ public partial class NoteWindow : Window
         bool showIcons = _windowHover || SettingsPopup.IsOpen;
         DragBar.Background = _barHover ? _barHoverBrush : Brushes.Transparent;
         Grip.Opacity = _barHover ? 1 : 0;
-        NewButton.Opacity = SettingsButton.Opacity = CloseButton.Opacity = showIcons ? 0.7 : 0;
+        NewButton.Opacity = SettingsButton.Opacity = CloseButton.Opacity = CollapseButton.Opacity = showIcons ? 0.7 : 0;
+        // recolhida: o título dá lugar aos ícones quando o mouse passa
+        BarTitle.Opacity = showIcons ? 0.35 : 0.9;
         PinButton.Content = Topmost ? PinnedGlyph : PinGlyph;
         PinButton.Opacity = Topmost || showIcons ? 0.7 : 0;
     }
@@ -505,9 +509,59 @@ public partial class NoteWindow : Window
 
     void DragBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.ClickCount == 2)
+        {
+            SetCollapsed(!Data.Collapsed);
+            e.Handled = true;
+            return;
+        }
         if (e.ButtonState != MouseButtonState.Pressed) return;
         try { DragMove(); } catch (InvalidOperationException) { }
     }
+
+    // ---------- recolher ----------
+
+    const double CollapsedHeight = 28;
+    const double ExpandedMinHeight = 100;
+
+    public bool IsCollapsed => Data.Collapsed;
+
+    public string PlainText => new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd).Text;
+
+    /// <summary>Recolhida, a nota vira só a faixa do topo com o título; a altura aberta fica guardada.</summary>
+    public void SetCollapsed(bool collapsed)
+    {
+        if (collapsed == Data.Collapsed) return;
+        if (collapsed && WindowState == WindowState.Normal) Data.Height = Height;
+        Data.Collapsed = collapsed;
+        ApplyCollapsed();
+        MarkDirty();
+    }
+
+    void ApplyCollapsed()
+    {
+        bool collapsed = Data.Collapsed;
+        Editor.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        if (collapsed) Placeholder.Visibility = Visibility.Collapsed;
+        else UpdatePlaceholder();
+        BarTitle.Text = collapsed ? NoteText.Title(PlainText) : "";
+        BarTitle.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
+        if (collapsed)
+        {
+            MinHeight = MaxHeight = Height = CollapsedHeight;
+        }
+        else
+        {
+            MaxHeight = double.PositiveInfinity;
+            MinHeight = ExpandedMinHeight;
+            Height = Math.Max(ExpandedMinHeight, Data.Height);
+        }
+        CollapseButton.Content = collapsed ? "" : "";
+        CollapseButton.ToolTip = collapsed ? "Expandir nota (duplo clique na faixa)" : "Recolher nota (duplo clique na faixa)";
+        UpdateBar();
+    }
+
+    void CollapseButton_Click(object sender, RoutedEventArgs e) => SetCollapsed(!Data.Collapsed);
 
     void DragBar_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {

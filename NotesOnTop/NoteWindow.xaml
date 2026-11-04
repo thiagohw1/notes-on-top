@@ -44,11 +44,16 @@
             <Grid>
                 <Border x:Name="Grip" Width="30" Height="4" CornerRadius="2" Opacity="0"
                         HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,3,0,0" />
+                <!-- título: aparece só com a nota recolhida -->
+                <TextBlock x:Name="BarTitle" Visibility="Collapsed" VerticalAlignment="Center" Margin="34,3,104,0"
+                           FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
                 <StackPanel HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,3,0,0" Orientation="Horizontal">
                     <Button x:Name="NewButton" Style="{StaticResource BarButton}" Content="&#xE710;"
                             ToolTip="Nova nota (Ctrl+N)" Click="NewButton_Click" />
                 </StackPanel>
                 <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,3,6,0" Orientation="Horizontal">
+                    <Button x:Name="CollapseButton" Style="{StaticResource BarButton}" Content="&#xE921;"
+                            ToolTip="Recolher nota (duplo clique na faixa)" Click="CollapseButton_Click" />
                     <Button x:Name="PinButton" Style="{StaticResource BarButton}"
                             ToolTip="Sempre visível (Ctrl+T)" Click="PinButton_Click" />
                     <Button x:Name="SettingsButton" Style="{StaticResource BarButton}" Content="&#xE713;"
