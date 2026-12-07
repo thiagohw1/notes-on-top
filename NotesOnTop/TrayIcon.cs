@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Windows;
-using MColor = System.Windows.Media.Color;
 using SD = System.Drawing;
 using WF = System.Windows.Forms;
 
@@ -22,7 +21,7 @@ sealed class TrayIcon : IDisposable
     {
         _app = app;
         _boldFont = new SD.Font(_menu.Font, SD.FontStyle.Bold);
-        _themeSwatches = Themes.All.Select(t => Swatch(t.Background)).ToArray();
+        _themeSwatches = Themes.All.Select(Swatch).ToArray();
         _icon = new WF.NotifyIcon
         {
             Text = "Notes on Top",
@@ -163,12 +162,20 @@ sealed class TrayIcon : IDisposable
         _menu.Items.Add("Sair", null, (_, _) => _app.Quit());
     }
 
-    static SD.Image Swatch(MColor c)
+    /// <summary>Quadradinho da cor; o tema automático fica metade claro, metade escuro.</summary>
+    static SD.Image Swatch(NoteTheme theme)
     {
         var bmp = new SD.Bitmap(16, 16);
         using var g = SD.Graphics.FromImage(bmp);
+        var c = theme.Background;
         using var brush = new SD.SolidBrush(SD.Color.FromArgb(c.R, c.G, c.B));
         g.FillRectangle(brush, 1, 1, 14, 14);
+        if (theme.IsAuto)
+        {
+            var d = Themes.DarkBackground;
+            using var dark = new SD.SolidBrush(SD.Color.FromArgb(d.R, d.G, d.B));
+            g.FillPolygon(dark, new[] { new SD.Point(15, 1), new SD.Point(15, 15), new SD.Point(1, 15) });
+        }
         g.DrawRectangle(SD.Pens.Gray, 1, 1, 13, 13);
         return bmp;
     }

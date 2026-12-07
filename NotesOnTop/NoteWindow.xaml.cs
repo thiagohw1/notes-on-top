@@ -285,11 +285,11 @@ public partial class NoteWindow : Window
                 Style = (Style)FindResource("SwatchButton"),
                 Width = 30,
                 Height = 30,
-                Background = Frozen(theme.Background),
-                Foreground = Frozen(theme.Foreground),
+                Background = Themes.SwatchBrush(theme),
+                Foreground = theme.IsAuto ? Frozen(Color.FromRgb(0x1E, 0x88, 0xE5)) : Frozen(theme.Foreground),
                 FontFamily = (FontFamily)FindResource("IconFont"),
                 FontSize = 11,
-                ToolTip = name,
+                ToolTip = theme.IsAuto ? "Automático (claro ou escuro, como o Windows)" : name,
                 Tag = name,
             };
             swatch.Click += (_, _) => SetTheme(name);
@@ -546,9 +546,13 @@ public partial class NoteWindow : Window
         else UpdatePlaceholder();
         BarTitle.Text = collapsed ? NoteText.Title(PlainText) : "";
         BarTitle.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
+        // Ordem importa: o limite mínimo precisa cair ANTES da altura mudar; senão o Windows
+        // mantém a janela com a altura mínima antiga e sobra uma faixa preta sem pintura.
         if (collapsed)
         {
-            MinHeight = MaxHeight = Height = CollapsedHeight;
+            MinHeight = CollapsedHeight;
+            MaxHeight = CollapsedHeight;
+            Height = CollapsedHeight;
         }
         else
         {

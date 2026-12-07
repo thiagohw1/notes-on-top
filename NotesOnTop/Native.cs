@@ -41,6 +41,22 @@ static class Native
         return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
     }
 
+    const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+
+    /// <summary>Barra de título escura/clara conforme o Windows (janelas com barra de título padrão).</summary>
+    public static void FollowSystemTitleBar(Window window)
+    {
+        void Apply()
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            if (handle == IntPtr.Zero) return;
+            int dark = IsSystemDark() ? 1 : 0;
+            DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+        }
+        if (new WindowInteropHelper(window).Handle != IntPtr.Zero) Apply();
+        else window.SourceInitialized += (_, _) => Apply();
+    }
+
     public static void SetBorderColor(Window window, Color color)
     {
         var handle = new WindowInteropHelper(window).Handle;

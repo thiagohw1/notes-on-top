@@ -46,6 +46,7 @@ static class Program
                 Search();
                 Trash();
                 Collapse();
+                ThemeFollowsWindows();
             }
             catch (Exception ex)
             {
@@ -249,6 +250,33 @@ static class Program
         note.Destroy();
         Console.WriteLine($"snapshot: {inlineOutput}");
 
+        // folha de ícones ampliados, em fundo claro e escuro
+        var names = new[] { "select", "arrow", "rect", "ellipse", "highlight", "pen", "text", "number", "pixelate", "crop",
+                            "rotate", "undo", "redo", "delete", "expand", "cancel", "confirm" };
+        var sheet = new StackPanel();
+        foreach (var (bg, fg) in new[] { ("#FAFAFA", "#1B1B1B"), ("#2B2B2B", "#F2F2F2") })
+        {
+            var row = new WrapPanel { Background = new SolidColorBrush(ColorUtil.Parse(bg)) };
+            foreach (var name in names)
+            {
+                var cell = new StackPanel { Margin = new Thickness(10), Width = 72 };
+                cell.Children.Add(SvgIcon.Create(name, new SolidColorBrush(ColorUtil.Parse(fg)), 48));
+                cell.Children.Add(new TextBlock { Text = name, Foreground = new SolidColorBrush(ColorUtil.Parse(fg)), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 11 });
+                row.Children.Add(cell);
+            }
+            sheet.Children.Add(row);
+        }
+        sheet.Width = 92 * 9;
+        sheet.Measure(new Size(sheet.Width, double.PositiveInfinity));
+        sheet.Arrange(new Rect(sheet.DesiredSize));
+        var sheetBitmap = new RenderTargetBitmap((int)sheet.DesiredSize.Width, (int)sheet.DesiredSize.Height, 96, 96, PixelFormats.Pbgra32);
+        sheetBitmap.Render(sheet);
+        var sheetPath = Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + "-icones.png");
+        var sheetEncoder = new PngBitmapEncoder();
+        sheetEncoder.Frames.Add(BitmapFrame.Create(sheetBitmap));
+        using (var stream = File.Create(sheetPath)) sheetEncoder.Save(stream);
+        Console.WriteLine($"snapshot: {sheetPath}");
+
         // "Todas as notas" com busca, a partir de notas de exemplo fechadas
         App.Instance.AddClosedForTests(new[]
         {
@@ -363,6 +391,10 @@ static class Program
             note.SetCollapsed(true);
             note.UpdateLayout();
             Check(note.ActualHeight <= 30, $"recolhida vira só a faixa ({note.ActualHeight:0} px)");
+            // a janela de verdade (Win32) também precisa encolher; senão sobra uma área preta sem pintura
+            var rect = WindowRect(note);
+            double dpi = VisualTreeHelper.GetDpi(note).DpiScaleY;
+            Check(rect.Height / dpi <= 32, $"janela do Windows também encolhe ({rect.Height / dpi:0} px)");
             Check(note.Data.Height == 300, "altura aberta fica guardada");
             note.SaveNow();
             Check(Storage.LoadNotes().Single(n => n.Id == note.Data.Id) is { Collapsed: true, Height: 300 }, "estado recolhido é salvo");
@@ -371,6 +403,58 @@ static class Program
             Check(Math.Abs(note.ActualHeight - 300) < 1, "expandir volta à altura de antes");
         }
         finally { note.Destroy(); }
+
+        var startsCollapsed = new NoteWindow(new NoteData
+        {
+            Id = Guid.NewGuid().ToString("N"), Left = -20000, Top = -20000, Width = 280, Height = 300, Collapsed = true,
+            Content = NoteXaml("Abre recolhida"),
+        });
+        startsCollapsed.Show();
+        try
+        {
+            startsCollapsed.UpdateLayout();
+            double dpi = VisualTreeHelper.GetDpi(startsCollapsed).DpiScaleY;
+            Check(WindowRect(startsCollapsed).Height / dpi <= 32, "nota salva recolhida já abre só com a faixa");
+        }
+        finally { startsCollapsed.Destroy(); }
+    }
+
+    static bool HasStyle(ResourceDictionary d, Type type) =>
+        d.Contains(type) || d.MergedDictionaries.Any(m => HasStyle(m, type));
+
+    static void ThemeFollowsWindows()
+    {
+        Console.WriteLine("Tema do Windows");
+        foreach (var variant in new[] { "Light", "Dark" })
+        {
+            var dict = new ResourceDictionary { Source = new Uri($"pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.{variant}.xaml") };
+            Check(HasStyle(dict, typeof(ContextMenu)) && HasStyle(dict, typeof(MenuItem)) && HasStyle(dict, typeof(ComboBox)),
+                $"Fluent.{variant} traz os estilos dos menus e controles");
+        }
+        App.Instance.ApplySystemTheme(force: true);
+        bool dark = Native.IsSystemDark();
+        var fluent = App.Instance.Resources.MergedDictionaries
+            .FirstOrDefault(d => d.Source?.OriginalString.Contains("PresentationFramework.Fluent") == true);
+        Check(fluent?.Source?.OriginalString.EndsWith(dark ? "Fluent.Dark.xaml" : "Fluent.Light.xaml") == true,
+            $"app usa o estilo {(dark ? "escuro" : "claro")}, como o Windows agora");
+        Check(App.Instance.Resources.MergedDictionaries.Count(d => d.Source?.OriginalString.Contains("PresentationFramework.Fluent") == true) == 1,
+            "trocar o tema não duplica o estilo");
+
+        var auto = Themes.Resolve(new NoteData { Theme = Themes.AutoName });
+        Check(ColorUtil.IsDark(auto.Background) == dark, "nota \"Automático\" fica clara/escura como o Windows");
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    /// <summary>Tamanho real da janela no Windows (pixels físicos).</summary>
+    static Rect WindowRect(Window window)
+    {
+        GetWindowRect(new System.Windows.Interop.WindowInteropHelper(window).Handle, out var r);
+        return new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
     }
 
     static void Cleanup(string noteId)

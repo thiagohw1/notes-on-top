@@ -48,6 +48,7 @@ sealed class ImageEditorWindow : Window
         MinHeight = 420;
 
         bool dark = Native.IsSystemDark();
+        Native.FollowSystemTitleBar(this);
         Background = new SolidColorBrush(dark ? Color.FromRgb(0x2C, 0x2C, 0x2C) : Color.FromRgb(0xF7, 0xF7, 0xF7));
         Foreground = new SolidColorBrush(dark ? Color.FromRgb(0xF2, 0xF2, 0xF2) : Color.FromRgb(0x1B, 0x1B, 0x1B));
 
@@ -97,10 +98,10 @@ sealed class ImageEditorWindow : Window
         }
         toolbar.Children.Add(Divider());
 
-        toolbar.Children.Add(ActionButton("⟳", "Girar", "Girar 90° (Ctrl+R)", _session.Rotate));
-        _undoButton = ActionButton("↶", "Desfazer", "Desfazer (Ctrl+Z)", _session.Undo);
-        _redoButton = ActionButton("↷", "Refazer", "Refazer (Ctrl+Y)", _session.Redo);
-        _deleteButton = ActionButton("✕", "Apagar", "Apagar desenho selecionado (Delete)", _session.DeleteSelected);
+        toolbar.Children.Add(ActionButton("rotate", "Girar", "Girar 90° (Ctrl+R)", _session.Rotate));
+        _undoButton = ActionButton("undo", "Desfazer", "Desfazer (Ctrl+Z)", _session.Undo);
+        _redoButton = ActionButton("redo", "Refazer", "Refazer (Ctrl+Y)", _session.Redo);
+        _deleteButton = ActionButton("delete", "Apagar", "Apagar desenho selecionado (Delete)", _session.DeleteSelected);
         toolbar.Children.Add(_undoButton);
         toolbar.Children.Add(_redoButton);
         toolbar.Children.Add(_deleteButton);
@@ -153,19 +154,16 @@ sealed class ImageEditorWindow : Window
         _status.Text = _session.Hint;
     }
 
-    static StackPanel IconLabel(object icon, string label)
+    /// <summary>Ícone em cima (nome de um SVG de Assets/Icons, ou um elemento pronto) e o nome embaixo.</summary>
+    StackPanel IconLabel(object icon, string label)
     {
         var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        panel.Children.Add(icon is UIElement element
-            ? new Border { Height = 22, Child = element, HorizontalAlignment = HorizontalAlignment.Center }
-            : new TextBlock
-            {
-                Text = (string)icon,
-                FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI"),
-                FontSize = 18,
-                Height = 22,
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
+        panel.Children.Add(new Border
+        {
+            Height = 22,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = icon as UIElement ?? SvgIcon.Create((string)icon, Foreground, 20),
+        });
         panel.Children.Add(new TextBlock { Text = label, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center });
         return panel;
     }

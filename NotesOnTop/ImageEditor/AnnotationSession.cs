@@ -19,16 +19,16 @@ sealed class AnnotationSession
 {
     public static readonly (AnnotationTool Tool, string Icon, string Label, Key Key, string Hint)[] Tools =
     {
-        (AnnotationTool.Select, "↖", "Selecionar", Key.V, "Clique num desenho para selecionar; arraste para mover; Delete apaga; duplo clique edita o texto"),
-        (AnnotationTool.Arrow, "↗", "Seta", Key.A, "Arraste para desenhar a seta (Shift: ângulos de 45°)"),
-        (AnnotationTool.Rect, "▭", "Retângulo", Key.R, "Arraste para contornar uma área (Shift: quadrado)"),
-        (AnnotationTool.Ellipse, "◯", "Círculo", Key.E, "Arraste para circular uma área (Shift: círculo perfeito)"),
-        (AnnotationTool.Highlight, "▬", "Marca-texto", Key.H, "Arraste sobre o texto da imagem para destacar"),
-        (AnnotationTool.Pen, "✎", "Caneta", Key.P, "Desenhe à mão livre"),
-        (AnnotationTool.Text, "T", "Texto", Key.T, "Clique onde o texto deve ficar"),
-        (AnnotationTool.Number, "①", "Número", Key.N, "Clique para numerar passos (1, 2, 3…)"),
-        (AnnotationTool.Pixelate, "▦", "Ocultar", Key.B, "Arraste sobre senhas, documentos ou dados para pixelar"),
-        (AnnotationTool.Crop, "⛶", "Recortar", Key.C, "Arraste a área que deve ficar; o resto é cortado"),
+        (AnnotationTool.Select, "select", "Selecionar", Key.V, "Clique num desenho para selecionar; arraste para mover; Delete apaga; duplo clique edita o texto"),
+        (AnnotationTool.Arrow, "arrow", "Seta", Key.A, "Arraste para desenhar a seta (Shift: ângulos de 45°)"),
+        (AnnotationTool.Rect, "rect", "Retângulo", Key.R, "Arraste para contornar uma área (Shift: quadrado)"),
+        (AnnotationTool.Ellipse, "ellipse", "Círculo", Key.E, "Arraste para circular uma área (Shift: círculo perfeito)"),
+        (AnnotationTool.Highlight, "highlight", "Marca-texto", Key.H, "Arraste sobre o texto da imagem para destacar"),
+        (AnnotationTool.Pen, "pen", "Caneta", Key.P, "Desenhe à mão livre"),
+        (AnnotationTool.Text, "text", "Texto", Key.T, "Clique onde o texto deve ficar"),
+        (AnnotationTool.Number, "number", "Número", Key.N, "Clique para numerar passos (1, 2, 3…)"),
+        (AnnotationTool.Pixelate, "pixelate", "Ocultar", Key.B, "Arraste sobre senhas, documentos ou dados para pixelar"),
+        (AnnotationTool.Crop, "crop", "Recortar", Key.C, "Arraste a área que deve ficar; o resto é cortado"),
     };
 
     public static readonly (string Hex, string Name)[] Palette =

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Seta: haste e ponta vermelhas, como a anotação -->
+  <path d="M4.8 19.2 L14.4 9.6" stroke="#E53935" stroke-width="2.4"/>
+  <path d="M19.6 4.4 L12.1 6.9 L17.1 11.9 Z" fill="#E53935" stroke="#E53935" stroke-width="1.2"/>
+</svg>

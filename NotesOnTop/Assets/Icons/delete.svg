@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Apagar: lixeira com tampa -->
+  <path d="M3.8 6.4 L20.2 6.4"/>
+  <path d="M9.2 6.4 L9.2 4.4 A1 1 0 0 1 10.2 3.4 L13.8 3.4 A1 1 0 0 1 14.8 4.4 L14.8 6.4"/>
+  <path d="M6 6.4 L6.9 19.4 A1.7 1.7 0 0 0 8.6 21 L15.4 21 A1.7 1.7 0 0 0 17.1 19.4 L18 6.4" fill="currentColor" fill-opacity="0.08"/>
+  <path d="M10.1 10.4 L10.1 17 M13.9 10.4 L13.9 17"/>
+</svg>

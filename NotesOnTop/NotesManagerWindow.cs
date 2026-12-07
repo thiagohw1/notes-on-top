@@ -49,6 +49,7 @@ sealed class NotesManagerWindow : Window
         try { Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/app.ico")); } catch { }
 
         bool dark = Native.IsSystemDark();
+        Native.FollowSystemTitleBar(this);
         Background = Brush(dark ? "#202020" : "#F3F3F3");
         Foreground = Brush(dark ? "#F2F2F2" : "#1B1B1B");
         _card = Brush(dark ? "#2C2C2C" : "#FFFFFF");

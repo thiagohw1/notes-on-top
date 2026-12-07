@@ -105,6 +105,7 @@ sealed class InlineImageEditor
 
     Panel BuildToolbar(Brush foreground)
     {
+        _iconBrush = foreground;
         var panel = new WrapPanel { MaxWidth = Math.Max(150, AreaWidth - 12) };
         foreach (var t in AnnotationSession.Tools)
         {
@@ -114,7 +115,7 @@ sealed class InlineImageEditor
                 Style = (Style)_note.FindResource("ToolToggle"),
                 Width = ButtonSize,
                 Height = ButtonSize,
-                Content = Icon(t.Icon, 15),
+                Content = Icon(t.Icon, 18),
                 ToolTip = $"{t.Label} ({t.Key})",
             };
             var tool = t.Tool;
@@ -143,26 +144,21 @@ sealed class InlineImageEditor
         width.Click += (_, _) => _session.CycleWidth();
         panel.Children.Add(width);
 
-        _undo = ActionButton("↶", "Desfazer (Ctrl+Z)", _session.Undo);
-        _redo = ActionButton("↷", "Refazer (Ctrl+Y)", _session.Redo);
+        _undo = ActionButton("undo", "Desfazer (Ctrl+Z)", _session.Undo);
+        _redo = ActionButton("redo", "Refazer (Ctrl+Y)", _session.Redo);
         panel.Children.Add(_undo);
         panel.Children.Add(_redo);
-        panel.Children.Add(ActionButton("⤢", "Abrir em janela (recortar, girar, mais espaço)", OpenInWindow));
-        panel.Children.Add(ActionButton("✕", "Cancelar (Esc)", Cancel));
-        var ok = ActionButton("✓", "Concluir (Enter ou clique fora da imagem)", () => Finish(save: true));
-        ok.Foreground = new SolidColorBrush(Color.FromRgb(0x2E, 0x9D, 0x46));
+        panel.Children.Add(ActionButton("expand", "Abrir em janela (recortar, girar, mais espaço)", OpenInWindow));
+        panel.Children.Add(ActionButton("cancel", "Cancelar (Esc)", Cancel));
+        var ok = ActionButton("confirm", "Concluir (Enter ou clique fora da imagem)", () => Finish(save: true));
         panel.Children.Add(ok);
         return panel;
     }
 
-    static TextBlock Icon(string text, double size) => new()
-    {
-        Text = text,
-        FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI"),
-        FontSize = size,
-        HorizontalAlignment = HorizontalAlignment.Center,
-        VerticalAlignment = VerticalAlignment.Center,
-    };
+    Brush _iconBrush = Brushes.Black;
+
+    /// <summary>Ícone SVG de Assets/Icons na cor do tema.</summary>
+    Image Icon(string name, double size) => SvgIcon.Create(name, _iconBrush, size);
 
     Button ActionButton(string icon, string tip, Action action)
     {
@@ -171,7 +167,7 @@ sealed class InlineImageEditor
             Style = (Style)_note.FindResource("ToolButton"),
             Width = ButtonSize,
             Height = ButtonSize,
-            Content = Icon(icon, 15),
+            Content = Icon(icon, 18),
             ToolTip = tip,
         };
         button.Click += (_, _) => action();

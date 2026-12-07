@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Ocultar: mosaico pixelado -->
+  <g stroke="none" fill="currentColor">
+    <rect x="3" y="3" width="5.4" height="5.4" rx="1" fill-opacity="0.85"/>
+    <rect x="9.3" y="3" width="5.4" height="5.4" rx="1" fill-opacity="0.35"/>
+    <rect x="15.6" y="3" width="5.4" height="5.4" rx="1" fill-opacity="0.6"/>
+    <rect x="3" y="9.3" width="5.4" height="5.4" rx="1" fill-opacity="0.3"/>
+    <rect x="9.3" y="9.3" width="5.4" height="5.4" rx="1" fill-opacity="0.75"/>
+    <rect x="15.6" y="9.3" width="5.4" height="5.4" rx="1" fill-opacity="0.4"/>
+    <rect x="3" y="15.6" width="5.4" height="5.4" rx="1" fill-opacity="0.6"/>
+    <rect x="9.3" y="15.6" width="5.4" height="5.4" rx="1" fill-opacity="0.25"/>
+    <rect x="15.6" y="15.6" width="5.4" height="5.4" rx="1" fill-opacity="0.8"/>
+  </g>
+</svg>

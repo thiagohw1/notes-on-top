@@ -22,6 +22,7 @@ sealed class InputDialog : Window
         FontFamily = SystemFonts.MessageFontFamily;
         FontSize = 14;
         bool dark = Native.IsSystemDark();
+        Native.FollowSystemTitleBar(this);
         Background = new SolidColorBrush(dark ? Color.FromRgb(0x2C, 0x2C, 0x2C) : Color.FromRgb(0xFB, 0xFB, 0xFB));
         Foreground = new SolidColorBrush(dark ? Color.FromRgb(0xF2, 0xF2, 0xF2) : Color.FromRgb(0x1B, 0x1B, 0x1B));
 

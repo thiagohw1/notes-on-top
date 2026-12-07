@@ -66,7 +66,13 @@ public partial class App : Application
         // problema) a pintura parcial por GPU deixava áreas da nota sem cor. Para janelas
         // pequenas como as notas o custo de CPU é desprezível.
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        // menu da bandeja (WinForms) claro/escuro como o Windows
+#pragma warning disable WFO5001
+        System.Windows.Forms.Application.SetColorMode(System.Windows.Forms.SystemColorMode.System);
+#pragma warning restore WFO5001
         System.Windows.Forms.Application.EnableVisualStyles();
+        ApplySystemTheme(force: true);
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         DispatcherUnhandledException += (_, args) =>
         {
             Log.Error("Erro não tratado", args.Exception);
@@ -339,8 +345,39 @@ public partial class App : Application
         base.OnSessionEnding(e);
     }
 
+    // ---------- tema claro/escuro do Windows ----------
+
+    static readonly Uri FluentLight = new("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Light.xaml");
+    static readonly Uri FluentDark = new("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml");
+    bool? _systemDark;
+
+    /// <summary>
+    /// Troca o estilo Fluent (menus, campos, botões) entre claro e escuro e repinta as notas no tema
+    /// "Automático". Chamado na abertura e sempre que o Windows muda de tema.
+    /// </summary>
+    internal void ApplySystemTheme(bool force = false)
+    {
+        bool dark = Native.IsSystemDark();
+        if (!force && dark == _systemDark) return;
+        _systemDark = dark;
+        var merged = Resources.MergedDictionaries;
+        var fluent = merged.FirstOrDefault(d => d.Source?.OriginalString.Contains("PresentationFramework.Fluent") == true);
+        var replacement = new ResourceDictionary { Source = dark ? FluentDark : FluentLight };
+        if (fluent != null) merged[merged.IndexOf(fluent)] = replacement;
+        else merged.Insert(0, replacement);
+        foreach (var note in _notes) note.ApplyTheme();
+        Log.Info($"Tema do Windows: {(dark ? "escuro" : "claro")}");
+    }
+
+    void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
+            Dispatcher.BeginInvoke(() => ApplySystemTheme());
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _tray?.Dispose();
         base.OnExit(e);
     }

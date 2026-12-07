@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Texto: letra T com remates -->
+  <path d="M5 8 L5 5 L19 5 L19 8" stroke-width="1.9"/>
+  <path d="M12 5 L12 19" stroke-width="1.9"/>
+  <path d="M9.2 19 L14.8 19" stroke-width="1.9"/>
+</svg>
